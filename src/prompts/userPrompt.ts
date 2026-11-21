@@ -49,5 +49,5 @@ export function buildUserPrompt(
 ${JSON.stringify(payload, null, 2)}
 \`\`\`
 
-Based SOLELY on the numbers above and the household context, generate the comprehensive CleanAir Plan. Output strictly valid JSON conforming to the schema.`;
+Based SOLELY on the numbers above and the household context, generate the comprehensive SmogShield Plan. Output strictly valid JSON conforming to the schema.`;
 }

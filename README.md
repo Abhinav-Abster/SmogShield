@@ -1,4 +1,4 @@
-# 🌿 CleanAir Companion
+# 🛡️ SmogShield
 
 > **A GenAI-powered web assistant that empowers families and communities to navigate severe winter smog and urban air pollution through tailored low-emission routines, indoor air quality hacks, and sustainable alternatives with verified, direct impact.**
 
@@ -12,7 +12,7 @@ Built with Next.js 15 (App Router), TypeScript (strict mode), Tailwind CSS, Fram
 
 ### Requirement-to-Solution Mapping
 
-| Problem Statement Requirement | How CleanAir Companion Solves It | Technical Implementation |
+| Problem Statement Requirement | How SmogShield Solves It | Technical Implementation |
 | :--- | :--- | :--- |
 | **"Helps families and communities"** | **Family Mode** offers vulnerability-based advice for each member type (Children, Healthy Adults, Elderly, Asthma / Breathing Sensitive), complete with an explicit *"Safe to go outside?"* indicator and mask requirements. The **Community** section provides anonymous neighborhood collective action tips and an interactive **Daily Clean Air Challenge**. | `FamilyMode.tsx`, `CommunitySection.tsx`, `src/lib/aqiCategory.ts` |
 | **"Navigate severe winter smog"** | Real-time telemetry pulls live **US AQI**, **PM2.5**, **PM10**, **NO₂**, **O₃**, **SO₂**, and **CO** from Open-Meteo. Severe smog triggers emergency medical warnings and strict window-sealing and indoor air filtration protocols. | `src/lib/aqi.ts`, `AQIHeader.tsx` |
@@ -42,7 +42,7 @@ flowchart TD
         APIRoute -->|6. Real Telemetry + Profile| LLMOrFallback{Anthropic Claude Key Available?}
         LLMOrFallback -->|Yes| ClaudeAI[Claude 3.5 Sonnet / Haiku]
         ClaudeAI -->|Strict JSON Output| ZodVerify{Validates with Zod?}
-        ZodVerify -->|Yes| FinalPlan[Structured CleanAir Plan]
+        ZodVerify -->|Yes| FinalPlan[Structured SmogShield Plan]
         ZodVerify -->|Retry Fails| FallbackEngine[Deterministic Fallback Engine]
         LLMOrFallback -->|No Key / Timeout / Offline| FallbackEngine
         FallbackEngine -->|Deterministic Scientific Impact| FinalPlan
@@ -134,7 +134,7 @@ cp .env.example .env.local
 Edit `.env.local`:
 ```env
 # Optional for full GenAI functionality. If omitted or left empty, 
-# CleanAir Companion automatically runs on the deterministic rule-based engine!
+# SmogShield automatically runs on the deterministic rule-based engine!
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
 ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
 ```

@@ -23,8 +23,8 @@ export function DisclaimerFooter({ language }: DisclaimerFooterProps) {
             </div>
             <p className="mt-1 leading-relaxed">
               {isHindi
-                ? "यह सामान्य मार्गदर्शन है, चिकित्सा सलाह नहीं। CleanAir Companion केवल पर्यावरण और जीवनशैली से संबंधित सुझाव देता है। यदि परिवार में किसी को सांस लेने में तकलीफ, गंभीर खांसी या सीने में जकड़न हो, तो तुरंत योग्य चिकित्सक या आपातकालीन अस्पताल से संपर्क करें।"
-                : "General guidance, not medical advice. CleanAir Companion provides environmental heuristics and lifestyle mitigation routines. If anyone experiences acute respiratory distress, severe wheezing, or chest pain, seek immediate professional medical attention."}
+                ? "यह सामान्य मार्गदर्शन है, चिकित्सा सलाह नहीं। SmogShield केवल पर्यावरण और जीवनशैली से संबंधित सुझाव देता है। यदि परिवार में किसी को सांस लेने में तकलीफ, गंभीर खांसी या सीने में जकड़न हो, तो तुरंत योग्य चिकित्सक या आपातकालीन अस्पताल से संपर्क करें।"
+                : "General guidance, not medical advice. SmogShield provides environmental heuristics and lifestyle mitigation routines. If anyone experiences acute respiratory distress, severe wheezing, or chest pain, seek immediate professional medical attention."}
             </p>
           </div>
         </div>
@@ -57,7 +57,7 @@ export function DisclaimerFooter({ language }: DisclaimerFooterProps) {
         </div>
 
         <div className="text-center pt-4 text-stone-400 dark:text-stone-500">
-          CleanAir Companion • Built for families and communities navigating winter smog
+          SmogShield • Built for families and communities navigating winter smog
         </div>
       </div>
     </footer>

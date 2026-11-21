@@ -38,7 +38,7 @@ describe("HomePage Component Integration", () => {
 
   it("renders page header, title, and profile form", () => {
     render(<HomePage />);
-    expect(screen.getAllByText(/CleanAir Companion/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/SmogShield/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Breathe Easier/i);
     expect(screen.getByLabelText(/Target City or Region/i)).toBeInTheDocument();
   });

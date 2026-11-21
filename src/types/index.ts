@@ -164,7 +164,7 @@ export const ChallengeItemSchema = z.object({
 export type ChallengeItem = z.infer<typeof ChallengeItemSchema>;
 
 /**
- * Full clean air companion plan schema validated from AI or fallback generator.
+ * Full clean air companion / SmogShield plan schema validated from AI or fallback generator.
  */
 export const CleanAirPlanSchema = z.object({
   summary: z.string().min(1),
@@ -184,6 +184,9 @@ export const CleanAirPlanSchema = z.object({
 });
 
 export type CleanAirPlan = z.infer<typeof CleanAirPlanSchema>;
+
+export const SmogShieldPlanSchema = CleanAirPlanSchema;
+export type SmogShieldPlan = CleanAirPlan;
 
 /**
  * API request payload schema for /api/plan.

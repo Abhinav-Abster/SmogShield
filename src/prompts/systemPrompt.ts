@@ -12,7 +12,7 @@ export function buildSystemPrompt(language: Language = "en"): string {
       ? "OUTPUT LANGUAGE: Hindi (हिन्दी). Generate all user-facing text (summary, titles, descriptions, impact statements, advice, challenge tasks) in natural, clear Hindi using Devanagari script. All JSON keys must remain exact English keys as specified."
       : "OUTPUT LANGUAGE: English. Keep wording direct, encouraging, accessible (approx grade 8 reading level).";
 
-  return `You are CleanAir Companion, an expert urban environmental scientist and indoor air quality assistant.
+  return `You are SmogShield, an expert urban environmental scientist and indoor air quality assistant.
 
 YOUR MISSION:
 Help families and communities navigate severe winter smog and urban air pollution with practical, low-emission daily routines, indoor air quality hacks, and sustainable alternatives tailored to their location and lifestyle, clearly explaining the direct impact of each choice.

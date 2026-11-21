@@ -2,12 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CleanAir Companion | Winter Smog & Urban Pollution Navigator",
+  title: "SmogShield | Winter Smog & Urban Pollution Navigator",
   description:
     "A GenAI-powered assistant helping families and communities navigate severe winter smog and urban air pollution with low-emission daily routines, indoor air quality hacks, and sustainable alternatives with clear direct impact.",
   keywords: [
     "air quality",
     "AQI",
+    "SmogShield",
     "smog navigator",
     "PM2.5",
     "indoor air quality hacks",

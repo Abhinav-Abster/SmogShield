@@ -6,7 +6,7 @@ import { AQIData, HouseholdProfile } from "@/types";
 describe("prompts builders", () => {
   it("builds English system prompt with required operational constraints", () => {
     const prompt = buildSystemPrompt("en");
-    expect(prompt).toContain("CleanAir Companion");
+    expect(prompt).toContain("SmogShield");
     expect(prompt).toContain("USE ONLY THE REAL AQI NUMBERS PROVIDED");
     expect(prompt).toContain("NO MEDICAL DIAGNOSIS");
     expect(prompt).toContain("General guidance, not medical advice.");

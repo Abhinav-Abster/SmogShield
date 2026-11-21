@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Language } from "@/types";
-import { Wind, Moon, Sun, Volume2, VolumeX } from "lucide-react";
+import { Shield, Moon, Sun, Volume2, VolumeX } from "lucide-react";
 
 interface NavbarProps {
   language: Language;
@@ -78,12 +78,12 @@ export function Navbar({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-soft">
-            <Wind className="w-6 h-6" aria-hidden="true" />
+          <div className="w-10 h-10 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-soft">
+            <Shield className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
             <span className="font-bold text-lg tracking-tight text-stone-900 dark:text-stone-50">
-              CleanAir Companion
+              SmogShield
             </span>
             <span className="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
               {language === "hi" ? "स्मॉग नेविगेटर" : "Smog & Pollution Navigator"}
