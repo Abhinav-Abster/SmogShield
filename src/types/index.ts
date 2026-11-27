@@ -177,7 +177,10 @@ export const CleanAirPlanSchema = z.object({
   familyMode: z.array(FamilyMemberAdviceSchema).min(1),
   communityActions: z.array(CommunityActionSchema).min(1),
   cleanAirChallenge: z.array(ChallengeItemSchema).min(1),
-  emergencyNotice: z.string().optional(),
+  emergencyNotice: z
+    .string()
+    .nullish()
+    .transform((val) => val ?? undefined),
   disclaimer: z.string().default("General guidance, not medical advice."),
   isFallback: z.boolean().default(false),
   generatedAt: z.string(),

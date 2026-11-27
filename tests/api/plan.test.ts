@@ -86,12 +86,10 @@ describe("POST /api/plan", () => {
     expect(json.error).toContain("City name is required");
   });
 
-  it("handles AI failure gracefully by returning fallback plan with 200", async () => {
-    const fallbackPlan = generateFallbackPlan(validPayload as any, mockAqi);
-    vi.spyOn(aiModule, "generateCleanAirPlan").mockResolvedValue({
-      plan: fallbackPlan,
-      isFallback: true,
-    });
+  it("returns 500 with error message when AI generation fails", async () => {
+    vi.spyOn(aiModule, "generateCleanAirPlan").mockRejectedValue(
+      new Error("GEMINI_API_KEY is not configured")
+    );
 
     const req = new NextRequest("http://localhost:3000/api/plan", {
       method: "POST",
@@ -101,10 +99,9 @@ describe("POST /api/plan", () => {
     const res = await POST(req);
     const json = await res.json();
 
-    expect(res.status).toBe(200);
-    expect(json.success).toBe(true);
-    expect(json.isFallback).toBe(true);
-    expect(json.data.plan.lowEmissionRoutines.length).toBeGreaterThan(0);
+    expect(res.status).toBe(500);
+    expect(json.success).toBe(false);
+    expect(json.error).toContain("GEMINI_API_KEY is not configured");
   });
 
   it("returns 429 when IP rate limit is exceeded", async () => {

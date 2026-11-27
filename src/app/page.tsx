@@ -15,6 +15,7 @@ import {
   Repeat,
   AlertTriangle,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -52,6 +53,9 @@ export default function HomePage() {
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "An unexpected network error occurred";
+      setPlan(null);
+      setAqiData(null);
+      setIsFallback(false);
       setError(message);
     } finally {
       setIsLoading(false);
@@ -65,7 +69,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between">
+    <div className="min-h-screen flex flex-col justify-between bg-clay-light dark:bg-clay-dark text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Top Navigation */}
       <Navbar
         language={language}
@@ -99,15 +103,17 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main id="main-content" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
-        {/* Hero Section */}
+        {/* Claymorphic Hero Section */}
         <div className="text-center max-w-3xl mx-auto mb-10">
-          <span className="inline-block px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 mb-3">
+          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase clay-card-sm text-emerald-700 dark:text-emerald-300 mb-4">
             {isHindi ? "सर्दियों के स्मॉग से सुरक्षा" : "Winter Smog & Pollution Navigator"}
           </span>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-stone-900 dark:text-stone-50 leading-tight">
+
+          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
             {isHindi ? "स्वच्छ वायु, सुरक्षित परिवार" : "Breathe Easier. Emit Less."}
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-stone-600 dark:text-stone-300 leading-relaxed">
+
+          <p className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
             {isHindi
               ? "गंभीर प्रदूषण और स्मॉग के दौरान परिवारों और समुदायों के लिए व्यक्तिगत कम-उत्सर्जन दिनचर्या, इनडोर वायु सुरक्षा उपाय और स्थायी विकल्प।"
               : "A GenAI assistant helping families and communities navigate severe winter smog with low-emission daily routines, indoor air quality hacks, and sustainable alternatives with clear direct impact."}
@@ -127,7 +133,7 @@ export default function HomePage() {
         {error && (
           <div
             role="alert"
-            className="mb-8 p-5 rounded-3xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+            className="mb-8 p-5 rounded-3xl bg-red-100/80 dark:bg-red-950/60 border border-red-300 dark:border-red-700 text-red-950 dark:text-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-md"
           >
             <div className="flex items-center gap-3">
               <AlertTriangle className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
@@ -135,16 +141,16 @@ export default function HomePage() {
                 <h3 className="font-bold text-sm">
                   {isHindi ? "योजना प्राप्त करने में समस्या" : "Unable to load Clean Air Plan"}
                 </h3>
-                <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">{error}</p>
+                <p className="text-xs text-red-800 dark:text-red-200 mt-0.5">{error}</p>
               </div>
             </div>
             {lastProfile && (
               <button
                 type="button"
                 onClick={() => handleFetchPlan(lastProfile)}
-                className="touch-target px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-2 transition-all shrink-0"
+                className="touch-target px-4 py-2 rounded-2xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-2 transition-colors duration-150 shrink-0 shadow"
               >
-                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{isHindi ? "पुनः प्रयास करें" : "Try Again"}</span>
               </button>
             )}
@@ -153,7 +159,7 @@ export default function HomePage() {
 
         {/* Plan Results Display */}
         {plan && aqiData && (
-          <div className="space-y-2 animate-fadeIn">
+          <div className="space-y-6">
             {/* Summary & AQI Header */}
             <AQIHeader
               aqiData={aqiData}
@@ -162,12 +168,15 @@ export default function HomePage() {
               isFallback={isFallback}
             />
 
-            {/* AI Summary Banner */}
-            <div className="p-6 rounded-3xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 mb-8">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400 mb-1">
-                {isHindi ? "आज का दैनिक अवलोकन" : "Today's Environmental Brief"}
-              </h3>
-              <p className="text-sm sm:text-base text-stone-800 dark:text-stone-200 leading-relaxed font-medium">
+            {/* Environmental Brief Clay Card */}
+            <div className="p-6 sm:p-7 clay-card mb-8">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  {isHindi ? "आज का दैनिक अवलोकन" : "Today's Environmental Brief"}
+                </h3>
+              </div>
+              <p className="text-sm sm:text-base text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
                 {plan.summary}
               </p>
             </div>
@@ -181,7 +190,7 @@ export default function HomePage() {
                   : "Optimized daily actions to reduce your personal footprint and minimize toxic roadside exposure."
               }
               items={plan.lowEmissionRoutines}
-              icon={<Bike className="w-6 h-6" aria-hidden="true" />}
+              icon={<Bike className="w-5 h-5" aria-hidden="true" />}
               language={language}
             />
 
@@ -194,7 +203,7 @@ export default function HomePage() {
                   : "Practical dwelling interventions to prevent outdoor smog infiltration and purify indoor air."
               }
               items={plan.indoorAirQualityHacks}
-              icon={<Home className="w-6 h-6" aria-hidden="true" />}
+              icon={<Home className="w-5 h-5" aria-hidden="true" />}
               language={language}
             />
 
@@ -207,7 +216,7 @@ export default function HomePage() {
                   : "Cleaner fuel, heating, and neighborhood habits that directly cut urban smog at the source."
               }
               items={plan.sustainableAlternatives}
-              icon={<Repeat className="w-6 h-6" aria-hidden="true" />}
+              icon={<Repeat className="w-5 h-5" aria-hidden="true" />}
               language={language}
             />
 

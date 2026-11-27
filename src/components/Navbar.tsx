@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { Language } from "@/types";
-import { Shield, Moon, Sun, Volume2, VolumeX } from "lucide-react";
+import {
+  Shield,
+  Volume2,
+  VolumeX,
+  Sun,
+  Moon,
+} from "lucide-react";
 
 interface NavbarProps {
   language: Language;
@@ -19,32 +25,37 @@ export function Navbar({
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
 
   useEffect(() => {
-    // Check initial system or storage theme safely
     if (typeof window === "undefined") return;
-    const isStoredDark = localStorage.getItem("theme") === "dark";
-    const prefersDark =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-color-scheme: dark)")?.matches
-        : false;
+    try {
+      let shouldBeDark = document.documentElement.classList.contains("dark");
+      if (typeof window.localStorage !== "undefined" && window.localStorage) {
+        const stored = window.localStorage.getItem("theme");
+        if (stored === "dark") {
+          shouldBeDark = true;
+        } else if (stored === "light") {
+          shouldBeDark = false;
+        } else if (typeof window.matchMedia === "function") {
+          shouldBeDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        }
+      }
 
-    if (isStoredDark || (!("theme" in localStorage) && prefersDark)) {
-      setIsDark(true);
-      document.documentElement.classList.add("dark");
-    } else {
-      setIsDark(false);
-      document.documentElement.classList.remove("dark");
+      setIsDark(shouldBeDark);
+      document.documentElement.classList.toggle("dark", shouldBeDark);
+    } catch {
+      // Safe fallback if localStorage is unavailable
     }
   }, []);
 
   const toggleTheme = () => {
     const nextDark = !isDark;
     setIsDark(nextDark);
-    if (nextDark) {
-      document.documentElement.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-      localStorage.setItem("theme", "light");
+    document.documentElement.classList.toggle("dark", nextDark);
+    try {
+      if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+        window.localStorage?.setItem("theme", nextDark ? "dark" : "light");
+      }
+    } catch {
+      // Safe fallback if localStorage is unavailable
     }
   };
 
@@ -74,18 +85,18 @@ export function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-stone-50/80 dark:bg-stone-900/80 border-b border-stone-200 dark:border-stone-800 transition-colors">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-clay-light/85 dark:bg-clay-dark/85 border-b border-white/60 dark:border-white/10 transition-colors duration-200">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-soft">
-            <Shield className="w-6 h-6" aria-hidden="true" />
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center clay-btn-primary">
+            <Shield className="w-5 h-5" aria-hidden="true" />
           </div>
-          <div>
-            <span className="font-bold text-lg tracking-tight text-stone-900 dark:text-stone-50">
+          <div className="flex items-center gap-2.5">
+            <span className="font-extrabold text-lg tracking-tight text-slate-900 dark:text-slate-50">
               SmogShield
             </span>
-            <span className="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+            <span className="hidden sm:inline-block text-xs font-semibold px-3 py-1 rounded-full clay-well text-emerald-800 dark:text-emerald-300">
               {language === "hi" ? "स्मॉग नेविगेटर" : "Smog & Pollution Navigator"}
             </span>
           </div>
@@ -108,10 +119,10 @@ export function Navbar({
                   : "Read plan aloud"
               }
               aria-pressed={isSpeaking}
-              className={`touch-target px-3 py-1.5 rounded-xl text-sm font-medium flex items-center gap-1.5 transition-all ${
+              className={`touch-target px-3.5 py-1.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 ${
                 isSpeaking
-                  ? "bg-emerald-600 text-white animate-pulse"
-                  : "bg-stone-200/60 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200"
+                  ? "bg-emerald-500 text-white clay-btn-primary animate-pulse"
+                  : "clay-btn text-slate-700 dark:text-slate-200"
               }`}
             >
               {isSpeaking ? (
@@ -123,7 +134,7 @@ export function Navbar({
                 </>
               ) : (
                 <>
-                  <Volume2 className="w-4 h-4" aria-hidden="true" />
+                  <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <span className="hidden md:inline">
                     {language === "hi" ? "सुनें" : "Read Aloud"}
                   </span>
@@ -133,16 +144,16 @@ export function Navbar({
           )}
 
           {/* Language Selector */}
-          <div className="flex rounded-xl bg-stone-200/60 dark:bg-stone-800 p-0.5">
+          <div className="flex rounded-2xl clay-well p-1 gap-1">
             <button
               type="button"
               onClick={() => onLanguageChange("en")}
               aria-label="Switch to English"
               aria-pressed={language === "en"}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-3 py-1 text-xs font-bold rounded-xl transition-colors duration-150 ${
                 language === "en"
-                  ? "bg-white dark:bg-stone-700 text-stone-900 dark:text-white shadow-sm"
-                  : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
+                  ? "clay-card-sm text-slate-900 dark:text-white"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               EN
@@ -152,27 +163,27 @@ export function Navbar({
               onClick={() => onLanguageChange("hi")}
               aria-label="हिन्दी में बदलें"
               aria-pressed={language === "hi"}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-3 py-1 text-xs font-bold rounded-xl transition-colors duration-150 ${
                 language === "hi"
-                  ? "bg-white dark:bg-stone-700 text-stone-900 dark:text-white shadow-sm"
-                  : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
+                  ? "clay-card-sm text-slate-900 dark:text-white"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               हिन्दी
             </button>
           </div>
 
-          {/* Theme Toggle */}
+          {/* Dark/Light Mode Toggle */}
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="touch-target p-2 rounded-xl text-stone-600 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800 transition-colors"
+            aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+            className="touch-target p-2.5 rounded-2xl clay-btn text-slate-700 dark:text-slate-200 flex items-center justify-center"
           >
             {isDark ? (
-              <Sun className="w-5 h-5 text-amber-400" aria-hidden="true" />
+              <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
             ) : (
-              <Moon className="w-5 h-5" aria-hidden="true" />
+              <Moon className="w-4 h-4 text-indigo-600" aria-hidden="true" />
             )}
           </button>
         </div>

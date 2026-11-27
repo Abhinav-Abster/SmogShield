@@ -3,6 +3,14 @@
 /.pnp
 .pnp.js
 .yarn/cache
+.pnpm-store/
+
+# local package manager overrides
+pnpm-lock.yaml
+pnpm-workspace.yaml
+
+# local agent skills & tooling
+.agents/
 
 # testing
 /coverage

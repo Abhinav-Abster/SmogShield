@@ -1,7 +1,7 @@
 import { Language } from "@/types";
 
 /**
- * Builds the strict system prompt for Claude to generate structured CleanAir plans.
+ * Builds the strict system prompt for Gemini to generate structured CleanAir plans.
  * 
  * @param language - Target language for the output ('en' | 'hi').
  * @returns Comprehensive system instructions for LLM.

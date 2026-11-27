@@ -2,7 +2,7 @@
 
 > **A GenAI-powered web assistant that empowers families and communities to navigate severe winter smog and urban air pollution through tailored low-emission routines, indoor air quality hacks, and sustainable alternatives with verified, direct impact.**
 
-Built with Next.js 15 (App Router), TypeScript (strict mode), Tailwind CSS, Framer Motion, Open-Meteo Air Quality & Geocoding APIs, and Anthropic Claude GenAI with a deterministic rule-based fallback engine.
+Built with Next.js 15 (App Router), TypeScript (strict mode), Tailwind CSS, Framer Motion, Open-Meteo Air Quality & Geocoding APIs, and Google Gemini GenAI with a deterministic rule-based fallback engine.
 
 ---
 
@@ -39,9 +39,9 @@ flowchart TD
     end
 
     subgraph Decision Engine
-        APIRoute -->|6. Real Telemetry + Profile| LLMOrFallback{Anthropic Claude Key Available?}
-        LLMOrFallback -->|Yes| ClaudeAI[Claude 3.5 Sonnet / Haiku]
-        ClaudeAI -->|Strict JSON Output| ZodVerify{Validates with Zod?}
+        APIRoute -->|6. Real Telemetry + Profile| LLMOrFallback{Google Gemini Key Available?}
+        LLMOrFallback -->|Yes| GeminiAI[Gemini 2.0 Flash / Pro]
+        GeminiAI -->|Strict JSON Output| ZodVerify{Validates with Zod?}
         ZodVerify -->|Yes| FinalPlan[Structured SmogShield Plan]
         ZodVerify -->|Retry Fails| FallbackEngine[Deterministic Fallback Engine]
         LLMOrFallback -->|No Key / Timeout / Offline| FallbackEngine
@@ -78,7 +78,7 @@ cleanair-companion/
 │   │   ├── PlanSection.tsx          # Card lists for Routines, Hacks, and Alternatives with Impact
 │   │   └── ProfileForm.tsx          # Accessible profile setup form with popular city chips
 │   ├── lib/
-│   │   ├── ai.ts                    # Server-side Anthropic Claude client with 1-shot retry & fallback
+│   │   ├── ai.ts                    # Server-side Google Gemini client with structured schema, 1-shot retry & fallback
 │   │   ├── aqi.ts                   # Open-Meteo geocoding & air quality client with timeout & caching
 │   │   ├── aqiCategory.ts           # Standard AQI thresholds, WCAG metadata & outdoor safety matrix
 │   │   ├── cache.ts                 # In-memory TTL server cache (30-minute expiration)
@@ -87,7 +87,7 @@ cleanair-companion/
 │   │   ├── rateLimit.ts             # In-memory sliding window IP rate limiter
 │   │   └── validation.ts            # Zod validation & anti-prompt-injection sanitizers
 │   ├── prompts/
-│   │   ├── systemPrompt.ts          # Claude system instructions with strict operational rules
+│   │   ├── systemPrompt.ts          # Gemini system instructions with strict operational rules
 │   │   └── userPrompt.ts            # Structured user prompt embedding verified real telemetry
 │   └── types/
 │       └── index.ts                 # Shared TypeScript types and Zod schemas
@@ -135,8 +135,8 @@ Edit `.env.local`:
 ```env
 # Optional for full GenAI functionality. If omitted or left empty, 
 # SmogShield automatically runs on the deterministic rule-based engine!
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
-ANTHROPIC_MODEL=claude-3-5-sonnet-20241022
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.0-flash
 ```
 
 ### 3. Run Development Server
@@ -180,7 +180,7 @@ npm run test:coverage
 
 ## 🔒 Security Architecture
 
-1. **Zero Key Exposure**: The Anthropic Claude API is **called strictly from the server-side Next.js route** (`src/app/api/plan/route.ts`). No API credentials or private tokens are sent to or stored on the client.
+1. **Zero Key Exposure**: The Google Gemini API is **called strictly from the server-side Next.js route** (`src/app/api/plan/route.ts`). No API credentials or private tokens are sent to or stored on the client.
 2. **Strict Zod Input Sanitization**: All incoming payload fields are checked against `HouseholdProfileSchema`. Numeric lengths, string lengths (city capped at 100 characters), and strict enum whitelists are enforced.
 3. **Prompt Injection Protection**:
    - User inputs are scrubbed of HTML tags, control delimiters, and instruction override phrases (`ignore all previous instructions`, `<|...|>`, `[INST]`).

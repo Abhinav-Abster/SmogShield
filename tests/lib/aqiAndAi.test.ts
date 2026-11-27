@@ -102,14 +102,31 @@ describe("AI generator (ai.ts)", () => {
     timestamp: new Date().toISOString(),
   };
 
-  it("falls back gracefully when ANTHROPIC_API_KEY is not configured", async () => {
-    const originalKey = process.env.ANTHROPIC_API_KEY;
-    delete process.env.ANTHROPIC_API_KEY;
+  it("throws a clear error when GEMINI_API_KEY is not configured", async () => {
+    const originalKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
 
-    const { plan, isFallback } = await generateCleanAirPlan(profile, aqiData);
-    expect(isFallback).toBe(true);
-    expect(plan.lowEmissionRoutines.length).toBeGreaterThan(0);
+    await expect(generateCleanAirPlan(profile, aqiData)).rejects.toThrow(
+      /GEMINI_API_KEY is not configured/i
+    );
 
-    process.env.ANTHROPIC_API_KEY = originalKey;
+    if (originalKey !== undefined) {
+      process.env.GEMINI_API_KEY = originalKey;
+    }
+  });
+
+  it("throws a clear error when GEMINI_API_KEY is a placeholder", async () => {
+    const originalKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "your_gemini_api_key_here";
+
+    await expect(generateCleanAirPlan(profile, aqiData)).rejects.toThrow(
+      /GEMINI_API_KEY is not configured/i
+    );
+
+    if (originalKey !== undefined) {
+      process.env.GEMINI_API_KEY = originalKey;
+    } else {
+      delete process.env.GEMINI_API_KEY;
+    }
   });
 });

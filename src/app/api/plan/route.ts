@@ -5,6 +5,8 @@ import { generateCleanAirPlan } from "@/lib/ai";
 import { globalRateLimiter } from "@/lib/rateLimit";
 import { PlanResponse } from "@/types";
 
+export const maxDuration = 60;
+
 /**
  * Extracts client IP safely for rate limiting.
  */
