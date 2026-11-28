@@ -86,8 +86,8 @@ export function assembleCleanAirPlan(
 
   // Anchor verified scientific impact metrics deterministically for primary commute,
   // protection, and fuel recommendations in English while preserving Hindi translations.
-  const lowEmissionRoutines = geminiOutput.lowEmissionRoutines.map((item, idx) => {
-    if (profile.language === "en" && idx === 0) {
+  const lowEmissionRoutines = geminiOutput.lowEmissionRoutines.map((item) => {
+    if (profile.language === "en" && item.category === "commute") {
       return {
         ...item,
         impact: `${item.impact} (Verified baseline: ${calculateCommuteImpact(
@@ -95,7 +95,11 @@ export function assembleCleanAirPlan(
         )})`,
       };
     }
-    if (profile.language === "en" && idx === 1 && aqiData.aqi > 100) {
+    if (
+      profile.language === "en" &&
+      item.category === "protection" &&
+      aqiData.aqi > 100
+    ) {
       return {
         ...item,
         impact: `${item.impact} (Verified baseline: ${calculateMaskImpact(
@@ -106,19 +110,17 @@ export function assembleCleanAirPlan(
     return item;
   });
 
-  const sustainableAlternatives = geminiOutput.sustainableAlternatives.map(
-    (item, idx) => {
-      if (profile.language === "en" && idx === 0) {
-        return {
-          ...item,
-          impact: `${item.impact} (Verified baseline: ${calculateFuelImpact(
-            profile.fuelType
-          )})`,
-        };
-      }
-      return item;
+  const sustainableAlternatives = geminiOutput.sustainableAlternatives.map((item) => {
+    if (profile.language === "en" && item.category === "fuel") {
+      return {
+        ...item,
+        impact: `${item.impact} (Verified baseline: ${calculateFuelImpact(
+          profile.fuelType
+        )})`,
+      };
     }
-  );
+    return item;
+  });
 
   // Assign deterministic, stable IDs so daily localStorage tracking persists cleanly
   const cleanAirChallenge = geminiOutput.cleanAirChallenge.map((item, index) => ({

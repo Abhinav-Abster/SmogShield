@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { ProfileForm } from "@/components/ProfileForm";
 
 describe("ProfileForm Component", () => {
@@ -67,4 +68,22 @@ describe("ProfileForm Component", () => {
     ) as HTMLInputElement;
     expect(cityInput.value).toBe("Beijing");
   });
+});
+
+it("keeps the last household member selected and clears the error on adding another", async () => {
+  const user = userEvent.setup();
+  render(<ProfileForm language="en" onSubmit={vi.fn()} isLoading={false} />);
+  const child = screen.getByRole("button", { name: /Children/ });
+  const adult = screen.getByRole("button", { name: /Healthy Adult/ });
+
+  await user.click(child);
+  await user.click(adult);
+  expect(adult).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("alert")).toHaveTextContent(/select at least one/i);
+
+  await user.click(child);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await user.click(adult);
+  expect(adult).toHaveAttribute("aria-pressed", "false");
+  expect(child).toHaveAttribute("aria-pressed", "true");
 });
