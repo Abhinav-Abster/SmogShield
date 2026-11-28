@@ -5,7 +5,6 @@ import { PlanSection } from "@/components/PlanSection";
 import { FamilyMode } from "@/components/FamilyMode";
 import { CommunitySection } from "@/components/CommunitySection";
 import { AQIData, CleanAirPlan } from "@/types";
-import { generateFallbackPlan } from "@/lib/fallback";
 import { Bike } from "lucide-react";
 
 describe("Plan Rendering Components", () => {
@@ -25,17 +24,84 @@ describe("Plan Rendering Components", () => {
     timestamp: new Date().toISOString(),
   };
 
-  const samplePlan: CleanAirPlan = generateFallbackPlan(
-    {
-      city: "New Delhi",
-      commuteType: "car",
-      homeType: "apartment",
-      fuelType: "lpg",
-      householdMembers: ["child", "adult", "elderly", "asthma_sensitive"],
-      language: "en",
-    },
-    mockAqi
-  );
+  const samplePlan: CleanAirPlan = {
+    summary: "Severe air quality in New Delhi, India.",
+    aqiLevel: "severe",
+    city: "New Delhi, India",
+    dominantPollutant: "PM2.5",
+    lowEmissionRoutines: [
+      {
+        id: "r1",
+        title: "Avoid peak smog commute",
+        description: "Shift travel outside 7-10 AM.",
+        impact: "Approximately 40% less roadside PM2.5 inhalation.",
+        category: "commute",
+      },
+    ],
+    indoorAirQualityHacks: [
+      {
+        id: "h1",
+        title: "Seal window gaps",
+        description: "Use draft stoppers on doors and windows.",
+        impact: "Estimated 60% reduction in outdoor smog infiltration.",
+        category: "sealing",
+      },
+    ],
+    sustainableAlternatives: [
+      {
+        id: "a1",
+        title: "Use electric induction",
+        description: "Minimize indoor combustion.",
+        impact: "Estimated 90% lower indoor particulate spikes.",
+        category: "fuel",
+      },
+    ],
+    familyMode: [
+      {
+        memberType: "child",
+        safeToGoOutside: "unsafe",
+        advice: "Keep children indoors.",
+        recommendedMask: "Certified N95 / FFP2",
+      },
+      {
+        memberType: "adult",
+        safeToGoOutside: "unsafe",
+        advice: "Avoid outdoor exertion.",
+        recommendedMask: "Certified N95 / FFP2",
+      },
+      {
+        memberType: "elderly",
+        safeToGoOutside: "unsafe",
+        advice: "Stay indoors with filtered air.",
+        recommendedMask: "Certified N95 / FFP2",
+      },
+      {
+        memberType: "asthma_sensitive",
+        safeToGoOutside: "unsafe",
+        advice: "Keep rescue inhaler nearby and remain indoors.",
+        recommendedMask: "Certified N95 / FFP2",
+      },
+    ],
+    communityActions: [
+      {
+        id: "c1",
+        action: "Report open waste burning",
+        collectiveImpact: "Prevents toxic local PM2.5 plumes.",
+      },
+    ],
+    cleanAirChallenge: [
+      {
+        id: "ch1",
+        task: "Run HEPA purifier",
+        impactLabel: "~85% indoor PM2.5 drop",
+        points: 25,
+      },
+    ],
+    emergencyNotice: "Emergency medical warning",
+    disclaimer: "General guidance, not medical advice.",
+    isFallback: false,
+    generatedAt: new Date().toISOString(),
+  };
 
   it("renders AQIHeader with numeric AQI, text label, and emergency notice", () => {
     render(

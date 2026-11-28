@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import HomePage from "@/app/page";
-import { generateFallbackPlan } from "@/lib/fallback";
+import { CleanAirPlan } from "@/types";
 
 describe("HomePage Component Integration", () => {
   const mockAqi = {
@@ -20,17 +20,65 @@ describe("HomePage Component Integration", () => {
     timestamp: new Date().toISOString(),
   };
 
-  const mockPlan = generateFallbackPlan(
-    {
-      city: "Paris",
-      commuteType: "bike",
-      homeType: "apartment",
-      fuelType: "electric_induction",
-      householdMembers: ["adult"],
-      language: "en",
-    },
-    mockAqi
-  );
+  const mockPlan: CleanAirPlan = {
+    summary: "Moderate air quality in Paris, France.",
+    aqiLevel: "moderate",
+    city: "Paris, France",
+    dominantPollutant: "PM2.5",
+    lowEmissionRoutines: [
+      {
+        id: "r1",
+        title: "Cycle off-peak",
+        description: "Ride along low-traffic streets.",
+        impact: "Approximately 2.5 kg CO₂ avoided.",
+        category: "commute",
+      },
+    ],
+    indoorAirQualityHacks: [
+      {
+        id: "h1",
+        title: "Ventilate midday",
+        description: "Open windows when AQI dips.",
+        impact: "Estimated 40% indoor air exchange improvement.",
+        category: "ventilation",
+      },
+    ],
+    sustainableAlternatives: [
+      {
+        id: "a1",
+        title: "Induction cooking",
+        description: "Continue zero-emission electric cooking.",
+        impact: "Estimated 90% fewer indoor NO₂ emissions.",
+        category: "fuel",
+      },
+    ],
+    familyMode: [
+      {
+        memberType: "adult",
+        safeToGoOutside: "safe",
+        advice: "Safe for normal outdoor activities.",
+        recommendedMask: "Cloth mask or none needed",
+      },
+    ],
+    communityActions: [
+      {
+        id: "c1",
+        action: "Share local AQI updates",
+        collectiveImpact: "Helps neighbors plan outdoor exercise.",
+      },
+    ],
+    cleanAirChallenge: [
+      {
+        id: "ch1",
+        task: "Bike to work",
+        impactLabel: "~2.5 kg CO₂ saved",
+        points: 20,
+      },
+    ],
+    disclaimer: "General guidance, not medical advice.",
+    isFallback: false,
+    generatedAt: new Date().toISOString(),
+  };
 
   beforeEach(() => {
     vi.restoreAllMocks();

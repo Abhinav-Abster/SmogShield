@@ -4,7 +4,67 @@ import { NextRequest } from "next/server";
 import * as aqiModule from "@/lib/aqi";
 import * as aiModule from "@/lib/ai";
 import { globalRateLimiter } from "@/lib/rateLimit";
-import { generateFallbackPlan } from "@/lib/fallback";
+import { CleanAirPlan } from "@/types";
+
+const createMockPlan = (city: string): CleanAirPlan => ({
+  summary: `Air quality summary for ${city}.`,
+  aqiLevel: "good",
+  city,
+  dominantPollutant: "PM2.5",
+  lowEmissionRoutines: [
+    {
+      id: "r1",
+      title: "Shift commute",
+      description: "Use public transit.",
+      impact: "Approximately 2.5 kg CO₂ avoided.",
+      category: "commute",
+    },
+  ],
+  indoorAirQualityHacks: [
+    {
+      id: "h1",
+      title: "Wet mop floors",
+      description: "Avoid dry sweeping.",
+      impact: "Estimated 50% reduction in resuspended dust.",
+      category: "cleaning",
+    },
+  ],
+  sustainableAlternatives: [
+    {
+      id: "a1",
+      title: "Use induction",
+      description: "Switch to electric cooking.",
+      impact: "Estimated 90% reduction in indoor combustion gases.",
+      category: "fuel",
+    },
+  ],
+  familyMode: [
+    {
+      memberType: "adult",
+      safeToGoOutside: "safe",
+      advice: "Normal outdoor activity is fine.",
+      recommendedMask: "None needed",
+    },
+  ],
+  communityActions: [
+    {
+      id: "c1",
+      action: "Coordinate carpools",
+      collectiveImpact: "Reduces neighborhood tailpipe emissions.",
+    },
+  ],
+  cleanAirChallenge: [
+    {
+      id: "ch1",
+      task: "Take public transit",
+      impactLabel: "~2.5 kg CO₂ saved",
+      points: 20,
+    },
+  ],
+  disclaimer: "General guidance, not medical advice.",
+  isFallback: false,
+  generatedAt: new Date().toISOString(),
+});
 
 vi.mock("@/lib/aqi");
 vi.mock("@/lib/ai");
@@ -50,7 +110,7 @@ describe("POST /api/plan", () => {
   });
 
   it("returns 200 with plan data on valid request", async () => {
-    const mockPlan = generateFallbackPlan(validPayload as any, mockAqi);
+    const mockPlan = createMockPlan(mockGeo.cityName);
     vi.spyOn(aiModule, "generateCleanAirPlan").mockResolvedValue({
       plan: mockPlan,
       isFallback: false,
