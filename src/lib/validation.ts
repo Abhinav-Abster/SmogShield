@@ -1,31 +1,65 @@
-import { HouseholdProfileSchema, PlanRequest } from "@/types";
+import { APP_CONFIG } from "@/config/constants";
+import {
+  HouseholdProfileSchema,
+  type PlanRequest,
+  type ValidationResult,
+} from "@/types";
+
+function stripTagBlocks(input: string, tagName: string): string {
+  const openTag = `<${tagName}`;
+  const closeTag = `</${tagName}>`;
+  let result = input;
+  let lower = result.toLowerCase();
+  let start = lower.indexOf(openTag);
+
+  while (start !== -1) {
+    const end = lower.indexOf(closeTag, start);
+    if (end === -1) {
+      result = result.slice(0, start);
+      break;
+    }
+    result = result.slice(0, start) + result.slice(end + closeTag.length);
+    lower = result.toLowerCase();
+    start = lower.indexOf(openTag);
+  }
+  return result;
+}
+
+function stripTags(input: string): string {
+  let output = "";
+  let inTag = false;
+  for (const ch of input) {
+    if (ch === "<") {
+      inTag = true;
+    } else if (ch === ">") {
+      inTag = false;
+    } else if (!inTag) {
+      output += ch;
+    }
+  }
+  return output;
+}
 
 /**
  * Sanitizes user-entered city names to prevent injection, control characters, or HTML tags.
- * 
- * @param rawCity - Unsanitized user string.
- * @returns Clean, trimmed city name or empty string if invalid.
  */
 export function sanitizeCityName(rawCity: unknown): string {
   if (typeof rawCity !== "string") return "";
 
-  // Strip script/style tags and their contents, HTML tags, template syntax, quotes, and control chars
-  return rawCity
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
-    .replace(/<[^>]*>/g, "")
+  const withoutScripts = stripTagBlocks(rawCity, "script");
+  const withoutStyles = stripTagBlocks(withoutScripts, "style");
+  const withoutTags = stripTags(withoutStyles);
+
+  return withoutTags
     .replace(/[`${}[\]()\\/'"]/g, "")
     .replace(/[\r\n\t\0]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 100);
+    .slice(0, APP_CONFIG.MAX_CITY_LENGTH);
 }
 
 /**
  * Strips prompt-injection patterns and instruction override phrases from user text.
- * 
- * @param text - Untrusted user input string.
- * @returns Escaped text safe for template embedding.
  */
 export function escapeForPrompt(text: string): string {
   const injectionPatterns = [
@@ -46,27 +80,18 @@ export function escapeForPrompt(text: string): string {
   return cleaned.trim();
 }
 
-export interface ValidationResult<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
-}
-
 /**
  * Validates and sanitizes an incoming /api/plan request payload.
- * 
- * @param payload - Unknown request body from client.
- * @returns Structured validation result with sanitized fields or specific error message.
  */
 export function validatePlanRequest(payload: unknown): ValidationResult<PlanRequest> {
-  if (!payload || typeof payload !== "object") {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return {
       success: false,
       error: "Invalid request: body must be a JSON object",
     };
   }
 
-  const candidate = { ...(payload as Record<string, unknown>) };
+  const candidate: Record<string, unknown> = { ...payload };
 
   if (typeof candidate.city === "string") {
     candidate.city = sanitizeCityName(candidate.city);

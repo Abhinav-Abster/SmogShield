@@ -1,243 +1,289 @@
-import { GoogleGenAI, Type } from "@google/genai";
-import {
-  AQIData,
-  CleanAirPlan,
-  CleanAirPlanSchema,
-  HouseholdProfile,
-} from "@/types";
+import { GoogleGenAI, type Content, type ContentListUnion } from "@google/genai";
+import { API_CONFIG } from "@/config/constants";
 import { buildSystemPrompt } from "@/prompts/systemPrompt";
 import { buildUserPrompt } from "@/prompts/userPrompt";
+import {
+  GeminiPlanOutputSchema,
+  type AQIData,
+  type CleanAirPlan,
+  type GeminiPlanOutput,
+  type HouseholdProfile,
+} from "@/types";
+import {
+  ConfigurationError,
+  ExternalServiceError,
+  SchemaValidationError,
+  TimeoutError,
+} from "./errors";
+import { zodToGeminiSchema } from "./geminiSchema";
+import { logger } from "./logger";
+import { assembleCleanAirPlan } from "./planAssembler";
 
-const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash";
-const AI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 120000;
+const PLACEHOLDER_API_KEY = "your_gemini_api_key_here";
+const GEMINI_RESPONSE_SCHEMA = zodToGeminiSchema(GeminiPlanOutputSchema);
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
-/**
- * Returns a cached GoogleGenAI instance or initializes a new one.
- */
+function resolveTimeoutMs(): number {
+  const raw = process.env.GEMINI_TIMEOUT_MS;
+  if (!raw) return API_CONFIG.GEMINI_DEFAULT_TIMEOUT_MS;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0
+    ? parsed
+    : API_CONFIG.GEMINI_DEFAULT_TIMEOUT_MS;
+}
+
 function getGenAIClient(apiKey: string): GoogleGenAI {
   if (!cachedClient || cachedApiKey !== apiKey) {
     cachedClient = new GoogleGenAI({
       apiKey,
-      httpOptions: { timeout: AI_TIMEOUT_MS },
+      httpOptions: { timeout: resolveTimeoutMs() },
     });
     cachedApiKey = apiKey;
   }
   return cachedClient;
 }
 
-const planItemProperties = {
-  id: { type: Type.STRING },
-  title: { type: Type.STRING },
-  description: { type: Type.STRING },
-  impact: { type: Type.STRING },
-  category: { type: Type.STRING },
-};
-
-const planItemRequired = ["id", "title", "description", "impact", "category"];
-
-const cleanAirPlanResponseSchema = {
-  type: Type.OBJECT,
-  properties: {
-    summary: { type: Type.STRING },
-    aqiLevel: {
-      type: Type.STRING,
-      enum: ["good", "moderate", "poor", "very_poor", "severe"],
-    },
-    city: { type: Type.STRING },
-    dominantPollutant: { type: Type.STRING },
-    lowEmissionRoutines: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: planItemProperties,
-        required: planItemRequired,
-      },
-    },
-    indoorAirQualityHacks: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: planItemProperties,
-        required: planItemRequired,
-      },
-    },
-    sustainableAlternatives: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: planItemProperties,
-        required: planItemRequired,
-      },
-    },
-    familyMode: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          memberType: {
-            type: Type.STRING,
-            enum: ["child", "adult", "elderly", "asthma_sensitive"],
-          },
-          safeToGoOutside: {
-            type: Type.STRING,
-            enum: ["safe", "caution", "unsafe"],
-          },
-          advice: { type: Type.STRING },
-          recommendedMask: { type: Type.STRING },
-        },
-        required: ["memberType", "safeToGoOutside", "advice", "recommendedMask"],
-      },
-    },
-    communityActions: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          id: { type: Type.STRING },
-          action: { type: Type.STRING },
-          collectiveImpact: { type: Type.STRING },
-        },
-        required: ["id", "action", "collectiveImpact"],
-      },
-    },
-    cleanAirChallenge: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          id: { type: Type.STRING },
-          task: { type: Type.STRING },
-          impactLabel: { type: Type.STRING },
-          points: { type: Type.INTEGER },
-        },
-        required: ["id", "task", "impactLabel", "points"],
-      },
-    },
-    emergencyNotice: { type: Type.STRING },
-    disclaimer: { type: Type.STRING },
-    isFallback: { type: Type.BOOLEAN },
-    generatedAt: { type: Type.STRING },
-  },
-  required: [
-    "summary",
-    "aqiLevel",
-    "city",
-    "dominantPollutant",
-    "lowEmissionRoutines",
-    "indoorAirQualityHacks",
-    "sustainableAlternatives",
-    "familyMode",
-    "communityActions",
-    "cleanAirChallenge",
-    "disclaimer",
-    "isFallback",
-    "generatedAt",
-  ],
-};
-
-/**
- * Extracts and cleans JSON content from model response text.
- */
-function extractJSON(rawText: string): unknown {
-  let cleaned = rawText.trim();
-  if (cleaned.startsWith("```json")) {
-    cleaned = cleaned.replace(/^```json\s*/, "").replace(/```$/, "").trim();
-  } else if (cleaned.startsWith("```")) {
-    cleaned = cleaned.replace(/^```\s*/, "").replace(/```$/, "").trim();
+function stripCodeFences(rawText: string): string {
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith("```json")) {
+    return trimmed
+      .replace(/^```json\s*/, "")
+      .replace(/```$/, "")
+      .trim();
   }
-  return JSON.parse(cleaned);
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```\s*/, "")
+      .replace(/```$/, "")
+      .trim();
+  }
+  return trimmed;
+}
+
+type ParseOutcome =
+  { ok: true; data: GeminiPlanOutput } | { ok: false; reason: string };
+
+function parseAndValidateGeminiText(rawText: string): ParseOutcome {
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(stripCodeFences(rawText));
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Malformed JSON response";
+    return { ok: false, reason: `Invalid JSON: ${message}` };
+  }
+
+  const validation = GeminiPlanOutputSchema.safeParse(parsedJson);
+  if (!validation.success) {
+    return {
+      ok: false,
+      reason: `Schema validation failed: ${validation.error.message}`,
+    };
+  }
+
+  return { ok: true, data: validation.data };
+}
+
+function classifyProviderError(err: unknown): {
+  typedError: Error;
+  retryable: boolean;
+} {
+  const message = err instanceof Error ? err.message : "Unknown Gemini provider error";
+  const lower = message.toLowerCase();
+
+  if (
+    lower.includes("api_key_invalid") ||
+    lower.includes("permission_denied") ||
+    lower.includes("401") ||
+    lower.includes("403")
+  ) {
+    return {
+      typedError: new ConfigurationError(
+        "Google Gemini API key is invalid or lacks permission."
+      ),
+      retryable: false,
+    };
+  }
+
+  if (
+    lower.includes("deadline_exceeded") ||
+    lower.includes("504") ||
+    lower.includes("timeout") ||
+    (err instanceof Error && err.name === "AbortError")
+  ) {
+    return {
+      typedError: new TimeoutError(
+        "Gemini API deadline exceeded before operation could complete.",
+        err
+      ),
+      retryable: false,
+    };
+  }
+
+  const isTransient =
+    lower.includes("429") ||
+    lower.includes("500") ||
+    lower.includes("502") ||
+    lower.includes("503") ||
+    lower.includes("rate") ||
+    lower.includes("unavailable") ||
+    lower.includes("fetch failed");
+
+  return {
+    typedError: new ExternalServiceError(
+      `Gemini AI service failed: ${message}`,
+      message,
+      err
+    ),
+    retryable: isTransient,
+  };
+}
+
+async function callGemini(
+  ai: GoogleGenAI,
+  model: string,
+  systemPrompt: string,
+  contents: ContentListUnion,
+  temperature: number
+): Promise<string> {
+  const response = await ai.models.generateContent({
+    model,
+    contents,
+    config: {
+      systemInstruction: systemPrompt,
+      responseMimeType: "application/json",
+      responseSchema: GEMINI_RESPONSE_SCHEMA,
+      temperature,
+    },
+  });
+
+  if (!response.text || response.text.trim() === "") {
+    throw new ExternalServiceError("No text response received from Gemini API.");
+  }
+
+  return response.text;
+}
+
+type AttemptResult =
+  | { success: true; data: GeminiPlanOutput }
+  | { success: false; responseText: string | null; reason: string };
+
+async function runFirstAttempt(
+  ai: GoogleGenAI,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string
+): Promise<AttemptResult> {
+  try {
+    const text = await callGemini(ai, model, systemPrompt, userPrompt, 0.2);
+    const parsed = parseAndValidateGeminiText(text);
+    if (parsed.ok) {
+      return { success: true, data: parsed.data };
+    }
+    logger.warn("gemini_attempt_1_invalid", { model, reason: parsed.reason });
+    return { success: false, responseText: text, reason: parsed.reason };
+  } catch (err: unknown) {
+    if (err instanceof ExternalServiceError && !err.cause) {
+      logger.warn("gemini_attempt_1_empty", { model, reason: err.message });
+      return { success: false, responseText: null, reason: err.message };
+    }
+
+    const classified = classifyProviderError(err);
+    if (!classified.retryable) {
+      logger.error("gemini_non_retryable_error", {
+        model,
+        code:
+          classified.typedError instanceof ConfigurationError
+            ? "CONFIGURATION_ERROR"
+            : "TIMEOUT_ERROR",
+      });
+      throw classified.typedError;
+    }
+
+    logger.warn("gemini_attempt_1_transient_error", {
+      model,
+      reason: classified.typedError.message,
+    });
+    return {
+      success: false,
+      responseText: null,
+      reason: classified.typedError.message,
+    };
+  }
+}
+
+async function runRetryAttempt(
+  ai: GoogleGenAI,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  firstAttempt: Extract<AttemptResult, { success: false }>
+): Promise<GeminiPlanOutput> {
+  const repairTurns: Content[] = firstAttempt.responseText
+    ? [
+        { role: "user", parts: [{ text: userPrompt }] },
+        { role: "model", parts: [{ text: firstAttempt.responseText }] },
+        {
+          role: "user",
+          parts: [
+            {
+              text: `The previous response could not be validated (${firstAttempt.reason}). Output strictly valid JSON conforming to the schema.`,
+            },
+          ],
+        },
+      ]
+    : [{ role: "user", parts: [{ text: userPrompt }] }];
+
+  try {
+    const retryText = await callGemini(ai, model, systemPrompt, repairTurns, 0.1);
+    const retryParsed = parseAndValidateGeminiText(retryText);
+    if (retryParsed.ok) {
+      return retryParsed.data;
+    }
+    throw new SchemaValidationError(
+      `AI response failed schema validation: ${retryParsed.reason}`
+    );
+  } catch (err: unknown) {
+    if (err instanceof SchemaValidationError) {
+      throw err;
+    }
+    throw classifyProviderError(err).typedError;
+  }
 }
 
 /**
- * Calls Google Gemini to generate a tailored CleanAir plan.
- * Validates against CleanAirPlanSchema with a 1-time retry on schema failure.
- * Throws a descriptive error if the API key is missing or if AI generation fails.
- *
- * @param profile - Validated household profile.
- * @param aqiData - Real Open-Meteo telemetry.
- * @returns Fully validated CleanAirPlan.
+ * Generates a personalized CleanAir plan using Google Gemini and merges it
+ * with deterministic telemetry, safety tiers, and verified impact metrics.
  */
 export async function generateCleanAirPlan(
   profile: HouseholdProfile,
   aqiData: AQIData
-): Promise<{ plan: CleanAirPlan; isFallback: boolean }> {
+): Promise<CleanAirPlan> {
   const apiKey = process.env.GEMINI_API_KEY;
 
-  if (!apiKey || apiKey.trim() === "" || apiKey === "your_gemini_api_key_here") {
-    throw new Error(
+  if (!apiKey || apiKey.trim() === "" || apiKey === PLACEHOLDER_API_KEY) {
+    throw new ConfigurationError(
       "GEMINI_API_KEY is not configured. Please set a valid Google Gemini API key in .env.local."
     );
   }
 
-  const model = process.env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL;
+  const model = process.env.GEMINI_MODEL || API_CONFIG.GEMINI_DEFAULT_MODEL;
   const ai = getGenAIClient(apiKey);
-
   const systemPrompt = buildSystemPrompt(profile.language);
   const userPrompt = buildUserPrompt(profile, aqiData);
 
-  // Attempt 1: Initial Generation
-  const response = await ai.models.generateContent({
+  const firstAttempt = await runFirstAttempt(ai, model, systemPrompt, userPrompt);
+  if (firstAttempt.success) {
+    return assembleCleanAirPlan(firstAttempt.data, profile, aqiData);
+  }
+
+  const retryData = await runRetryAttempt(
+    ai,
     model,
-    contents: userPrompt,
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-      responseSchema: cleanAirPlanResponseSchema,
-      temperature: 0.2,
-    },
-  });
-
-  const responseText = response.text;
-  if (!responseText) {
-    throw new Error("No text response received from Gemini API.");
-  }
-
-  const parsedJson = extractJSON(responseText);
-  const validation = CleanAirPlanSchema.safeParse(parsedJson);
-
-  if (validation.success) {
-    return {
-      plan: { ...validation.data, isFallback: false },
-      isFallback: false,
-    };
-  }
-
-  // Attempt 2: Retry with validation error feedback
-  const retryFeedback = `The previous JSON response did not match the expected schema: ${validation.error.message}. Please output strictly valid JSON meeting all schema fields.`;
-  const retryResponse = await ai.models.generateContent({
-    model,
-    contents: [
-      { role: "user", parts: [{ text: userPrompt }] },
-      { role: "model", parts: [{ text: responseText }] },
-      { role: "user", parts: [{ text: retryFeedback }] },
-    ],
-    config: {
-      systemInstruction: systemPrompt,
-      responseMimeType: "application/json",
-      responseSchema: cleanAirPlanResponseSchema,
-      temperature: 0.1,
-    },
-  });
-
-  const retryText = retryResponse.text;
-  if (retryText) {
-    const retryJson = extractJSON(retryText);
-    const retryValidation = CleanAirPlanSchema.safeParse(retryJson);
-    if (retryValidation.success) {
-      return {
-        plan: { ...retryValidation.data, isFallback: false },
-        isFallback: false,
-      };
-    }
-    throw new Error(
-      `AI response failed schema validation: ${retryValidation.error.message}`
-    );
-  }
-
-  throw new Error(
-    `AI response failed schema validation: ${validation.error.message}`
+    systemPrompt,
+    userPrompt,
+    firstAttempt
   );
+  return assembleCleanAirPlan(retryData, profile, aqiData);
 }

@@ -1,7 +1,4 @@
-/**
- * Default cache duration: 30 minutes in milliseconds.
- */
-export const DEFAULT_CACHE_TTL_MS = 30 * 60 * 1000;
+import { CACHE_CONFIG } from "@/config/constants";
 
 interface CacheEntry<T> {
   value: T;
@@ -9,19 +6,26 @@ interface CacheEntry<T> {
 }
 
 /**
- * Lightweight, in-memory TTL cache for server-side API responses.
- * Avoids redundant external calls to Open-Meteo geocoding and air quality endpoints.
+ * Bounded, type-safe in-memory TTL cache with LRU-style refresh on read
+ * and automatic capacity eviction.
  */
-export class MemoryCache {
-  private store = new Map<string, CacheEntry<unknown>>();
+export class MemoryCache<V = unknown> {
+  private readonly store = new Map<string, CacheEntry<V>>();
+  private readonly maxEntries: number;
+  private readonly defaultTtlMs: number;
+
+  constructor(
+    maxEntries: number = CACHE_CONFIG.MAX_ENTRIES,
+    defaultTtlMs: number = CACHE_CONFIG.DEFAULT_TTL_MS
+  ) {
+    this.maxEntries = Math.max(1, maxEntries);
+    this.defaultTtlMs = Math.max(1, defaultTtlMs);
+  }
 
   /**
    * Retrieves an item from cache if it exists and has not expired.
-   * 
-   * @param key - Cache lookup key.
-   * @returns Cached value or null if expired or missing.
    */
-  get<T>(key: string): T | null {
+  get<T extends V = V>(key: string): T | null {
     const entry = this.store.get(key);
     if (!entry) return null;
 
@@ -30,48 +34,47 @@ export class MemoryCache {
       return null;
     }
 
+    // Refresh insertion order for LRU eviction
+    this.store.delete(key);
+    this.store.set(key, entry);
+
     return entry.value as T;
   }
 
   /**
-   * Stores a value with an expiration TTL.
-   * 
-   * @param key - Cache key identifier.
-   * @param value - Value to cache.
-   * @param ttlMs - Time-to-live in milliseconds (defaults to 30 mins).
+   * Stores a value with an expiration TTL, pruning expired items
+   * and evicting the oldest entry if the capacity bound is reached.
    */
-  set<T>(key: string, value: T, ttlMs: number = DEFAULT_CACHE_TTL_MS): void {
+  set<T extends V = V>(key: string, value: T, ttlMs: number = this.defaultTtlMs): void {
     this.prune();
+
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.store.delete(oldestKey);
+      }
+    }
+
     this.store.set(key, {
       value,
       expiresAt: Date.now() + ttlMs,
     });
   }
 
-  /**
-   * Deletes a specific entry by key.
-   */
   delete(key: string): boolean {
     return this.store.delete(key);
   }
 
-  /**
-   * Clears all items in the cache.
-   */
   clear(): void {
     this.store.clear();
   }
 
-  /**
-   * Returns current count of active entries.
-   */
   size(): number {
     return this.store.size;
   }
 
-  /**
-   * Removes expired keys to keep memory usage minimal.
-   */
   private prune(): void {
     const now = Date.now();
     for (const [key, entry] of this.store.entries()) {

@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { AQIHeader } from "@/components/AQIHeader";
-import { PlanSection } from "@/components/PlanSection";
-import { FamilyMode } from "@/components/FamilyMode";
-import { CommunitySection } from "@/components/CommunitySection";
-import { AQIData, CleanAirPlan } from "@/types";
 import { Bike } from "lucide-react";
+import { AQIHeader } from "@/components/AQIHeader";
+import { CommunitySection } from "@/components/CommunitySection";
+import { FamilyMode } from "@/components/FamilyMode";
+import { PlanSection } from "@/components/PlanSection";
+import type { AQIData, CleanAirPlan } from "@/types";
 
 describe("Plan Rendering Components", () => {
   const mockAqi: AQIData = {
@@ -22,6 +22,7 @@ describe("Plan Rendering Components", () => {
     latitude: 28.61,
     longitude: 77.23,
     timestamp: new Date().toISOString(),
+    isStale: false,
   };
 
   const samplePlan: CleanAirPlan = {
@@ -91,7 +92,7 @@ describe("Plan Rendering Components", () => {
     ],
     cleanAirChallenge: [
       {
-        id: "ch1",
+        id: "daily-challenge-1",
         task: "Run HEPA purifier",
         impactLabel: "~85% indoor PM2.5 drop",
         points: 25,
@@ -99,7 +100,6 @@ describe("Plan Rendering Components", () => {
     ],
     emergencyNotice: "Emergency medical warning",
     disclaimer: "General guidance, not medical advice.",
-    isFallback: false,
     generatedAt: new Date().toISOString(),
   };
 
@@ -109,7 +109,6 @@ describe("Plan Rendering Components", () => {
         aqiData={mockAqi}
         language="en"
         emergencyNotice="Emergency medical warning"
-        isFallback={false}
       />
     );
 
@@ -117,6 +116,23 @@ describe("Plan Rendering Components", () => {
     expect(screen.getByText(/Severe \(Hazardous\)/i)).toBeInTheDocument();
     expect(screen.getByText("New Delhi, India")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Emergency medical warning");
+  });
+
+  it("renders N/A for missing secondary pollutants and displays stale warning when stale", () => {
+    render(
+      <AQIHeader
+        aqiData={{
+          ...mockAqi,
+          so2: null,
+          co: null,
+          isStale: true,
+        }}
+        language="en"
+      />
+    );
+
+    expect(screen.getAllByText("N/A")).toHaveLength(2);
+    expect(screen.getByText(/Telemetry is older than 6 hours/i)).toBeInTheDocument();
   });
 
   it("renders PlanSection with mandatory Direct Impact lines", () => {
@@ -132,22 +148,17 @@ describe("Plan Rendering Components", () => {
 
     expect(screen.getByText("Low-Emission Daily Routines")).toBeInTheDocument();
     const impactElements = screen.getAllByText(/Direct Impact:/i);
-    expect(impactElements.length).toBe(samplePlan.lowEmissionRoutines.length);
+    expect(impactElements).toHaveLength(samplePlan.lowEmissionRoutines.length);
   });
 
   it("renders Family Mode with 'Safe to go outside?' indicator and mask shield", () => {
-    render(
-      <FamilyMode
-        familyAdvice={samplePlan.familyMode}
-        language="en"
-      />
-    );
+    render(<FamilyMode familyAdvice={samplePlan.familyMode} language="en" />);
 
     expect(screen.getByText("Family Mode")).toBeInTheDocument();
     expect(screen.getByText(/Children & Youth/i)).toBeInTheDocument();
     expect(screen.getByText(/Persons with Asthma/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Unsafe: Remain Indoors/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Mask Shield:/i).length).toBe(4);
+    expect(screen.getAllByText(/Mask Shield:/i)).toHaveLength(4);
   });
 
   it("renders Community section with challenge items", () => {

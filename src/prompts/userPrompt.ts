@@ -1,17 +1,11 @@
-import { AQIData, HouseholdProfile } from "@/types";
 import { escapeForPrompt, sanitizeCityName } from "@/lib/validation";
+import type { AQIData, HouseholdProfile } from "@/types";
 
 /**
- * Builds the structured user prompt embedding real AQI telemetry and sanitized profile data.
- * 
- * @param profile - Validated and sanitized household profile.
- * @param aqiData - Real telemetry fetched from Open-Meteo.
- * @returns Serialized prompt message for the AI model.
+ * Builds the structured user prompt embedding verified AQI telemetry
+ * and sanitized household profile data.
  */
-export function buildUserPrompt(
-  profile: HouseholdProfile,
-  aqiData: AQIData
-): string {
+export function buildUserPrompt(profile: HouseholdProfile, aqiData: AQIData): string {
   const sanitizedCity = sanitizeCityName(escapeForPrompt(profile.city));
 
   const payload = {
@@ -34,6 +28,7 @@ export function buildUserPrompt(
         carbonMonoxide_CO: aqiData.co,
       },
       telemetryTimestamp: aqiData.timestamp,
+      isStale: Boolean(aqiData.isStale),
     },
     householdProfile: {
       commuteMode: profile.commuteType,
@@ -49,5 +44,5 @@ export function buildUserPrompt(
 ${JSON.stringify(payload, null, 2)}
 \`\`\`
 
-Based SOLELY on the numbers above and the household context, generate the comprehensive SmogShield Plan. Output strictly valid JSON conforming to the schema.`;
+Based SOLELY on the numbers above and the household context, generate personalized routines, indoor air hacks, sustainable alternatives, family guidance, and community actions. Output strictly valid JSON conforming to the schema.`;
 }

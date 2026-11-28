@@ -1,98 +1,101 @@
-import { AQIData } from "@/types";
+import { API_CONFIG, DOMINANT_POLLUTANT_THRESHOLDS } from "@/config/constants";
+import {
+  OpenMeteoAirQualityResponseSchema,
+  OpenMeteoGeocodingResponseSchema,
+  type AQIData,
+} from "@/types";
 import { getAQICategory } from "./aqiCategory";
 import { serverCache } from "./cache";
+import { ExternalServiceError, NotFoundError } from "./errors";
+import { fetchValidatedJson } from "./http";
 
-const OPEN_METEO_TIMEOUT_MS = 6000;
-
-interface GeocodingResult {
-  name: string;
+export interface GeocodedLocation {
+  cityName: string;
   latitude: number;
   longitude: number;
-  country?: string;
-  admin1?: string;
 }
 
-interface GeocodingResponse {
-  results?: GeocodingResult[];
+function roundConcentration(value: number | null | undefined): number | null {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return null;
+  }
+  return Number(value.toFixed(1));
 }
 
-interface AirQualityResponse {
-  current?: {
-    time: string;
-    us_aqi?: number;
-    pm2_5?: number;
-    pm10?: number;
-    nitrogen_dioxide?: number;
-    ozone?: number;
-    sulphur_dioxide?: number;
-    carbon_monoxide?: number;
-  };
+function determineDominantPollutant(metrics: {
+  pm25: number | null;
+  pm10: number | null;
+  no2: number | null;
+  o3: number | null;
+}): string {
+  const pm25Val = metrics.pm25 ?? 0;
+  const pm10Val = metrics.pm10 ?? 0;
+  const no2Val = metrics.no2 ?? 0;
+  const o3Val = metrics.o3 ?? 0;
+
+  if (
+    pm10Val > DOMINANT_POLLUTANT_THRESHOLDS.PM10_DOMINANCE_MIN_UG_M3 &&
+    pm10Val > pm25Val * DOMINANT_POLLUTANT_THRESHOLDS.PM10_TO_PM25_RATIO
+  ) {
+    return "PM10";
+  }
+  if (no2Val > DOMINANT_POLLUTANT_THRESHOLDS.NO2_ELEVATED_UG_M3) {
+    return "NO₂";
+  }
+  if (o3Val > DOMINANT_POLLUTANT_THRESHOLDS.O3_ELEVATED_UG_M3) {
+    return "Ozone (O₃)";
+  }
+  if (metrics.pm25 !== null) {
+    return "PM2.5";
+  }
+  if (metrics.pm10 !== null) {
+    return "PM10";
+  }
+  return "US AQI Composite";
 }
 
 /**
  * Geocodes a city name into latitude and longitude coordinates using Open-Meteo.
  * Results are cached in-memory for 30 minutes.
- * 
- * @param city - City name string.
- * @returns Geocoded coordinates and canonical location name.
  */
-export async function geocodeCity(
-  city: string
-): Promise<{ cityName: string; latitude: number; longitude: number }> {
+export async function geocodeCity(city: string): Promise<GeocodedLocation> {
   const cacheKey = `geo:${city.toLowerCase().trim()}`;
-  const cached = serverCache.get<{ cityName: string; latitude: number; longitude: number }>(cacheKey);
+  const cached = serverCache.get<GeocodedLocation>(cacheKey);
   if (cached) return cached;
 
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+  const url = `${API_CONFIG.OPEN_METEO_GEOCODING_URL}?name=${encodeURIComponent(
     city.trim()
   )}&count=1&language=en&format=json`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPEN_METEO_TIMEOUT_MS);
+  const data = await fetchValidatedJson({
+    url,
+    timeoutMs: API_CONFIG.OPEN_METEO_TIMEOUT_MS,
+    schema: OpenMeteoGeocodingResponseSchema,
+    serviceName: "Open-Meteo Geocoding",
+  });
 
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      throw new Error(`Geocoding failed with status ${res.status}`);
-    }
-
-    const data = (await res.json()) as GeocodingResponse;
-    if (!data.results || data.results.length === 0) {
-      throw new Error(`City "${city}" could not be found`);
-    }
-
-    const first = data.results[0];
-    const resolvedName = first.admin1
-      ? `${first.name}, ${first.admin1}`
-      : `${first.name}, ${first.country || ""}`.trim();
-
-    const output = {
-      cityName: resolvedName,
-      latitude: first.latitude,
-      longitude: first.longitude,
-    };
-
-    serverCache.set(cacheKey, output);
-    return output;
-  } catch (err: unknown) {
-    clearTimeout(timer);
-    if (err instanceof Error) {
-      throw new Error(err.message);
-    }
-    throw new Error("Failed to reach geocoding service");
+  const first = data.results?.[0];
+  if (!first) {
+    throw new NotFoundError(`City "${city}" could not be found`);
   }
+
+  const resolvedName = first.admin1
+    ? `${first.name}, ${first.admin1}`
+    : `${first.name}, ${first.country ?? ""}`.trim();
+
+  const output: GeocodedLocation = {
+    cityName: resolvedName,
+    latitude: first.latitude,
+    longitude: first.longitude,
+  };
+
+  serverCache.set(cacheKey, output);
+  return output;
 }
 
 /**
  * Fetches real-time air quality telemetry from Open-Meteo Air Quality API.
- * Results are cached in-memory for 30 minutes per coordinate pair.
- * 
- * @param lat - Latitude in degrees.
- * @param lon - Longitude in degrees.
- * @param cityName - Canonical name of the city.
- * @returns Parsed AQIData object.
+ * Validates measurements explicitly without fabricating missing defaults.
  */
 export async function fetchAirQualityData(
   lat: number,
@@ -106,64 +109,63 @@ export async function fetchAirQualityData(
   const cached = serverCache.get<AQIData>(cacheKey);
   if (cached) return cached;
 
-  const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${roundedLat}&longitude=${roundedLon}&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide&timezone=auto`;
+  const url = `${API_CONFIG.OPEN_METEO_AIR_QUALITY_URL}?latitude=${roundedLat}&longitude=${roundedLon}&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide&timezone=auto`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPEN_METEO_TIMEOUT_MS);
+  const json = await fetchValidatedJson({
+    url,
+    timeoutMs: API_CONFIG.OPEN_METEO_TIMEOUT_MS,
+    schema: OpenMeteoAirQualityResponseSchema,
+    serviceName: "Open-Meteo Air Quality",
+  });
 
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      throw new Error(`Air quality API returned status ${res.status}`);
-    }
-
-    const json = (await res.json()) as AirQualityResponse;
-    const cur = json.current;
-    if (!cur) {
-      throw new Error("Air quality data not available for this location");
-    }
-
-    const aqi = Math.round(cur.us_aqi ?? 50);
-    const pm25 = Number((cur.pm2_5 ?? 15).toFixed(1));
-    const pm10 = Number((cur.pm10 ?? 25).toFixed(1));
-    const no2 = Number((cur.nitrogen_dioxide ?? 20).toFixed(1));
-    const o3 = Number((cur.ozone ?? 30).toFixed(1));
-    const so2 = Number((cur.sulphur_dioxide ?? 5).toFixed(1));
-    const co = Number((cur.carbon_monoxide ?? 200).toFixed(1));
-
-    const category = getAQICategory(aqi);
-
-    // Determine dominant pollutant
-    let dominantPollutant = "PM2.5";
-    if (pm10 > 100 && pm10 > pm25 * 2) dominantPollutant = "PM10";
-    else if (no2 > 80) dominantPollutant = "NO₂";
-    else if (o3 > 100) dominantPollutant = "Ozone (O₃)";
-
-    const result: AQIData = {
-      aqi,
-      pm25,
-      pm10,
-      no2,
-      o3,
-      so2,
-      co,
-      category,
-      dominantPollutant,
-      cityName,
-      latitude: roundedLat,
-      longitude: roundedLon,
-      timestamp: cur.time || new Date().toISOString(),
-    };
-
-    serverCache.set(cacheKey, result);
-    return result;
-  } catch (err: unknown) {
-    clearTimeout(timer);
-    if (err instanceof Error) {
-      throw new Error(err.message);
-    }
-    throw new Error("Failed to fetch air quality telemetry");
+  const cur = json.current;
+  if (!cur) {
+    throw new ExternalServiceError("Air quality data not available for this location");
   }
+
+  if (cur.us_aqi === null || cur.us_aqi === undefined || !Number.isFinite(cur.us_aqi)) {
+    throw new ExternalServiceError(
+      "Air quality index (US AQI) measurement is unavailable for this location"
+    );
+  }
+
+  const parsedTimeMs = Date.parse(cur.time);
+  if (Number.isNaN(parsedTimeMs)) {
+    throw new ExternalServiceError(
+      "Air quality telemetry contained an invalid timestamp"
+    );
+  }
+
+  const isStale = Date.now() - parsedTimeMs > API_CONFIG.TELEMETRY_STALE_THRESHOLD_MS;
+
+  const aqi = Math.round(cur.us_aqi);
+  const pm25 = roundConcentration(cur.pm2_5);
+  const pm10 = roundConcentration(cur.pm10);
+  const no2 = roundConcentration(cur.nitrogen_dioxide);
+  const o3 = roundConcentration(cur.ozone);
+  const so2 = roundConcentration(cur.sulphur_dioxide);
+  const co = roundConcentration(cur.carbon_monoxide);
+
+  const category = getAQICategory(aqi);
+  const dominantPollutant = determineDominantPollutant({ pm25, pm10, no2, o3 });
+
+  const result: AQIData = {
+    aqi,
+    pm25,
+    pm10,
+    no2,
+    o3,
+    so2,
+    co,
+    category,
+    dominantPollutant,
+    cityName,
+    latitude: roundedLat,
+    longitude: roundedLon,
+    timestamp: cur.time,
+    isStale,
+  };
+
+  serverCache.set(cacheKey, result);
+  return result;
 }

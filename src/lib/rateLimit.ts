@@ -1,15 +1,11 @@
-/**
- * Default rate limit window: 15 minutes in milliseconds.
- */
-export const DEFAULT_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+import { RATE_LIMIT_CONFIG } from "@/config/constants";
 
-/**
- * Default maximum requests allowed per window.
- */
-export const DEFAULT_MAX_REQUESTS = 20;
+export const DEFAULT_RATE_LIMIT_WINDOW_MS = RATE_LIMIT_CONFIG.DEFAULT_WINDOW_MS;
+export const DEFAULT_MAX_REQUESTS = RATE_LIMIT_CONFIG.DEFAULT_MAX_REQUESTS;
 
 interface ClientRecord {
   timestamps: number[];
+  lastSeenAt: number;
 }
 
 export interface RateLimitResult {
@@ -19,43 +15,54 @@ export interface RateLimitResult {
 }
 
 /**
- * In-memory sliding window rate limiter.
- * Protects server endpoints against abuse and API quota exhaustion.
+ * Bounded, in-memory sliding window rate limiter with inactive-client eviction.
  */
 export class RateLimiter {
-  private clients = new Map<string, ClientRecord>();
+  private readonly clients = new Map<string, ClientRecord>();
   private readonly maxRequests: number;
   private readonly windowMs: number;
+  private readonly maxClients: number;
 
   constructor(
-    maxRequests: number = DEFAULT_MAX_REQUESTS,
-    windowMs: number = DEFAULT_RATE_LIMIT_WINDOW_MS
+    maxRequests: number = RATE_LIMIT_CONFIG.DEFAULT_MAX_REQUESTS,
+    windowMs: number = RATE_LIMIT_CONFIG.DEFAULT_WINDOW_MS,
+    maxClients: number = RATE_LIMIT_CONFIG.MAX_CLIENTS
   ) {
-    this.maxRequests = maxRequests;
-    this.windowMs = windowMs;
+    this.maxRequests = Math.max(1, maxRequests);
+    this.windowMs = Math.max(1, windowMs);
+    this.maxClients = Math.max(1, maxClients);
   }
 
   /**
    * Checks whether a request from the given IP address is allowed.
-   * 
-   * @param ip - Client IP identifier.
-   * @returns RateLimitResult with allowed boolean, remaining count, and retry delay.
    */
   check(ip: string): RateLimitResult {
     const now = Date.now();
     const windowStart = now - this.windowMs;
 
+    this.evictInactive(windowStart);
+
     let record = this.clients.get(ip);
     if (!record) {
-      record = { timestamps: [] };
+      if (this.clients.size >= this.maxClients) {
+        const oldestIp = this.clients.keys().next().value;
+        if (oldestIp !== undefined) {
+          this.clients.delete(oldestIp);
+        }
+      }
+      record = { timestamps: [], lastSeenAt: now };
+      this.clients.set(ip, record);
+    } else {
+      // Refresh LRU position
+      this.clients.delete(ip);
       this.clients.set(ip, record);
     }
 
-    // Keep only requests within the active rolling window
     record.timestamps = record.timestamps.filter((ts) => ts > windowStart);
+    record.lastSeenAt = now;
 
     if (record.timestamps.length >= this.maxRequests) {
-      const oldestInWindow = record.timestamps[0];
+      const oldestInWindow = record.timestamps[0] ?? now;
       const retryAfterSeconds = Math.max(
         1,
         Math.ceil((oldestInWindow + this.windowMs - now) / 1000)
@@ -75,15 +82,21 @@ export class RateLimiter {
     };
   }
 
-  /**
-   * Resets rate limit records (useful for testing).
-   */
+  size(): number {
+    return this.clients.size;
+  }
+
   reset(): void {
     this.clients.clear();
   }
+
+  private evictInactive(windowStart: number): void {
+    for (const [ip, record] of this.clients.entries()) {
+      if (record.lastSeenAt <= windowStart) {
+        this.clients.delete(ip);
+      }
+    }
+  }
 }
 
-/**
- * Shared singleton rate limiter instance for API routes.
- */
 export const globalRateLimiter = new RateLimiter();

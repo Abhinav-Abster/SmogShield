@@ -19,7 +19,7 @@ describe("validation and sanitization", () => {
 
     it("truncates strings over 100 characters", () => {
       const long = "A".repeat(150);
-      expect(sanitizeCityName(long).length).toBe(100);
+      expect(sanitizeCityName(long)).toHaveLength(100);
     });
   });
 
@@ -45,25 +45,35 @@ describe("validation and sanitization", () => {
     it("approves valid household payload", () => {
       const result = validatePlanRequest(validPayload);
       expect(result.success).toBe(true);
-      expect(result.data?.city).toBe("New Delhi");
-      expect(result.data?.commuteType).toBe("car");
+      if (result.success) {
+        expect(result.data.city).toBe("New Delhi");
+        expect(result.data.commuteType).toBe("car");
+      }
     });
 
     it("rejects non-object body", () => {
       expect(validatePlanRequest(null).success).toBe(false);
       expect(validatePlanRequest("string").success).toBe(false);
+      expect(validatePlanRequest([]).success).toBe(false);
     });
 
     it("rejects empty city", () => {
       const result = validatePlanRequest({ ...validPayload, city: "" });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("City name is required");
+      if (!result.success) {
+        expect(result.error).toContain("City name is required");
+      }
     });
 
     it("rejects city with invalid special characters", () => {
-      const result = validatePlanRequest({ ...validPayload, city: "City!@#$%" });
+      const result = validatePlanRequest({
+        ...validPayload,
+        city: "City!@#$%",
+      });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("City name contains invalid characters");
+      if (!result.success) {
+        expect(result.error).toContain("City name contains invalid characters");
+      }
     });
 
     it("rejects unknown commute enum", () => {
@@ -72,7 +82,9 @@ describe("validation and sanitization", () => {
         commuteType: "rocket",
       });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("Invalid commute type");
+      if (!result.success) {
+        expect(result.error).toContain("Invalid commute type");
+      }
     });
 
     it("rejects unknown home type enum", () => {
@@ -81,7 +93,9 @@ describe("validation and sanitization", () => {
         homeType: "submarine",
       });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("Invalid home type");
+      if (!result.success) {
+        expect(result.error).toContain("Invalid home type");
+      }
     });
 
     it("rejects empty household members array", () => {
@@ -90,7 +104,9 @@ describe("validation and sanitization", () => {
         householdMembers: [],
       });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("Select at least one");
+      if (!result.success) {
+        expect(result.error).toContain("Select at least one");
+      }
     });
 
     it("rejects more than 10 household members", () => {
@@ -100,7 +116,9 @@ describe("validation and sanitization", () => {
         householdMembers: members,
       });
       expect(result.success).toBe(false);
-      expect(result.error).toContain("Maximum 10");
+      if (!result.success) {
+        expect(result.error).toContain("Maximum 10");
+      }
     });
   });
 });

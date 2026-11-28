@@ -1,29 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import HomePage from "@/app/page";
-import { CleanAirPlan } from "@/types";
+import type { CleanAirPlan } from "@/types";
 
-describe("HomePage Component Integration", () => {
-  const mockAqi = {
-    aqi: 72,
-    pm25: 22,
-    pm10: 45,
-    no2: 20,
-    o3: 30,
-    so2: 4,
-    co: 250,
-    category: "moderate" as const,
-    dominantPollutant: "PM2.5",
-    cityName: "Paris, France",
-    latitude: 48.85,
-    longitude: 2.35,
-    timestamp: new Date().toISOString(),
-  };
-
-  const mockPlan: CleanAirPlan = {
-    summary: "Moderate air quality in Paris, France.",
+function makePlan(city: string): CleanAirPlan {
+  return {
+    summary: `Moderate air quality in ${city}.`,
     aqiLevel: "moderate",
-    city: "Paris, France",
+    city,
     dominantPollutant: "PM2.5",
     lowEmissionRoutines: [
       {
@@ -69,15 +53,33 @@ describe("HomePage Component Integration", () => {
     ],
     cleanAirChallenge: [
       {
-        id: "ch1",
+        id: "daily-challenge-1",
         task: "Bike to work",
         impactLabel: "~2.5 kg CO₂ saved",
         points: 20,
       },
     ],
     disclaimer: "General guidance, not medical advice.",
-    isFallback: false,
     generatedAt: new Date().toISOString(),
+  };
+}
+
+describe("HomePage Component Integration", () => {
+  const mockAqi = {
+    aqi: 72,
+    pm25: 22,
+    pm10: 45,
+    no2: 20,
+    o3: 30,
+    so2: 4,
+    co: 250,
+    category: "moderate" as const,
+    dominantPollutant: "PM2.5",
+    cityName: "Paris, France",
+    latitude: 48.85,
+    longitude: 2.35,
+    timestamp: new Date().toISOString(),
+    isStale: false,
   };
 
   beforeEach(() => {
@@ -87,11 +89,14 @@ describe("HomePage Component Integration", () => {
   it("renders page header, title, and profile form", () => {
     render(<HomePage />);
     expect(screen.getAllByText(/SmogShield/i).length).toBeGreaterThan(0);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Breathe Easier/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /Breathe Easier/i
+    );
     expect(screen.getByLabelText(/Target City or Region/i)).toBeInTheDocument();
   });
 
   it("handles successful submission and renders plan", async () => {
+    const mockPlan = makePlan("Paris, France");
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -100,13 +105,14 @@ describe("HomePage Component Integration", () => {
           plan: mockPlan,
           aqiData: mockAqi,
         },
-        isFallback: false,
       }),
     });
 
     render(<HomePage />);
 
-    const submitBtn = screen.getByRole("button", { name: /Generate Today's Clean Air Plan/i });
+    const submitBtn = screen.getByRole("button", {
+      name: /Generate Today's Clean Air Plan/i,
+    });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -131,12 +137,74 @@ describe("HomePage Component Integration", () => {
 
     render(<HomePage />);
 
-    const submitBtn = screen.getByRole("button", { name: /Generate Today's Clean Air Plan/i });
+    const submitBtn = screen.getByRole("button", {
+      name: /Generate Today's Clean Air Plan/i,
+    });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Server network timeout");
       expect(screen.getByRole("button", { name: /Try Again/i })).toBeInTheDocument();
+    });
+  });
+
+  it("ignores stale responses when a newer submission supersedes an older in-flight request", async () => {
+    let resolveFirst!: (val: unknown) => void;
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    const londonAqi = {
+      ...mockAqi,
+      aqi: 35,
+      category: "good" as const,
+      cityName: "London, UK",
+    };
+
+    global.fetch = vi
+      .fn()
+      .mockImplementationOnce(() => firstPromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            plan: makePlan("London, UK"),
+            aqiData: londonAqi,
+          },
+        }),
+      });
+
+    render(<HomePage />);
+
+    const cityInput = screen.getByLabelText(/Target City or Region/i);
+    fireEvent.change(cityInput, { target: { value: "Paris" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Generate Today's Clean Air Plan/i })
+    );
+
+    fireEvent.change(cityInput, { target: { value: "London" } });
+    fireEvent.submit(screen.getByRole("form"));
+
+    await waitFor(() => {
+      expect(screen.getByText("London, UK")).toBeInTheDocument();
+    });
+
+    // Now resolve the older Paris request; it must NOT overwrite London
+    resolveFirst({
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          plan: makePlan("Paris, France"),
+          aqiData: mockAqi,
+        },
+      }),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("London, UK")).toBeInTheDocument();
+      expect(screen.queryByText("Paris, France")).not.toBeInTheDocument();
     });
   });
 });

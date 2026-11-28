@@ -1,26 +1,22 @@
 # 🛡️ SmogShield
 
-> **A GenAI-powered web assistant that empowers families and communities to navigate severe winter smog and urban air pollution through tailored low-emission routines, indoor air quality hacks, and sustainable alternatives with verified, direct impact.**
+> **A GenAI-powered web assistant that empowers families and communities to navigate severe winter smog and urban air pollution through tailored low-emission routines, indoor air quality hacks, and sustainable alternatives with transparent impact estimates.**
 
 Built with Next.js 15 (App Router), TypeScript (strict mode), Tailwind CSS, Open-Meteo Air Quality & Geocoding APIs, and Google Gemini GenAI (`@google/genai`).
 
 ---
 
-## 📌 Problem Statement & How This Solves It
+## 📌 Problem Statement & Architecture Mapping
 
-> *"Create a GenAI-powered assistant that helps families and communities navigate severe winter smog and urban air pollution. The application should suggest low-emission daily routines, indoor air quality hacks, and sustainable alternatives tailored to their location and lifestyle, while clearly explaining the direct impact of their choices."*
+> _"Create a GenAI-powered assistant that helps families and communities navigate severe winter smog and urban air pollution. The application should suggest low-emission daily routines, indoor air quality hacks, and sustainable alternatives tailored to their location and lifestyle, while clearly explaining the direct impact of their choices."_
 
-### Requirement-to-Solution Mapping
-
-| Problem Statement Requirement | How SmogShield Solves It | Technical Implementation |
-| :--- | :--- | :--- |
-| **"Helps families and communities"** | **Family Mode** offers vulnerability-based advice for each member type (Children, Healthy Adults, Elderly, Asthma / Breathing Sensitive), complete with an explicit *"Safe to go outside?"* indicator and mask requirements. The **Community** section provides anonymous neighborhood collective action tips and an interactive **Daily Clean Air Challenge**. | `FamilyMode.tsx`, `CommunitySection.tsx`, `src/lib/aqiCategory.ts` |
-| **"Navigate severe winter smog"** | Real-time telemetry pulls live **US AQI**, **PM2.5**, **PM10**, **NO₂**, **O₃**, **SO₂**, and **CO** from Open-Meteo. Severe smog triggers emergency medical warnings and strict window-sealing and indoor air filtration protocols. | `src/lib/aqi.ts`, `AQIHeader.tsx` |
-| **"Low-emission daily routines"** | Recommends commute timing shifts (avoiding the 7–10 AM winter inversion layer peak), mass transit switching, and N95 personal protection. | `PlanSection.tsx`, `src/lib/ai.ts`, `src/prompts/` |
-| **"Indoor air quality hacks"** | Provides practical hacks: wet-mopping vs. dry sweeping, kitchen range-hood exhaust timing with pot lids, and living room HEPA / DIY Corsi-Rosenthal box filtration. | `src/lib/impact.ts`, `src/lib/ai.ts` |
-| **"Sustainable alternatives"** | Guides households on swapping open flame biomass/gas for tabletop electric induction and clean heating, plus community composting instead of biomass burning. | `src/lib/impact.ts`, `calculateFuelImpact` |
-| **"Tailored to location & lifestyle"** | Inputs include city, commute mode (walk, bike, bus/metro, car, two-wheeler), home type (apartment/house), fuel (LPG, induction, biomass, coal), and household composition. | `src/types/index.ts`, `ProfileForm.tsx` |
-| **"Direct impact of their choices"** | **Every single recommendation** includes a highlighted *"Direct Impact"* line with plain-language, honest metrics (e.g. *approximately 2.5 kg CO₂ avoided*, *~85% particulate exposure reduction*). Metrics are generated via documented scientific formulas, never hallucinated by LLMs. | `src/lib/impact.ts` |
+| Requirement                      | Implementation                                                                                                                                                                                                                        | Key Modules                                                                        |
+| :------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------- |
+| **Families & Communities**       | **Family Mode** merges deterministic safety classifications (`safe` / `caution` / `unsafe`) and mask specs with Gemini-personalized guidance. **Community** provides neighborhood tips and a daily-resetting **Clean Air Challenge**. | `FamilyMode.tsx`, `CommunitySection.tsx`, `useDailyChallenge.ts`, `aqiCategory.ts` |
+| **Live Smog Telemetry**          | Fetches real-time **US AQI**, **PM2.5**, **PM10**, **NO₂**, **O₃**, **SO₂**, and **CO** (`µg/m³`) from Open-Meteo with runtime Zod validation, explicit handling of missing (`null`) pollutants, and stale-data (>6h) warnings.       | `src/lib/aqi.ts`, `src/lib/http.ts`, `AQIHeader.tsx`                               |
+| **Personalized Guidance**        | Gemini generates tailored routines, indoor air hacks, sustainable alternatives, and member advice from a single canonical Zod schema (`GeminiPlanOutputSchema`) converted via `zodToGeminiSchema`.                                    | `src/lib/ai.ts`, `src/lib/geminiSchema.ts`, `src/prompts/`                         |
+| **Deterministic Facts & Impact** | City canonicalization, AQI tiers, outdoor safety ratings, N95 recommendations, emergency alerts, and baseline scientific impact calculations are computed deterministically on the server.                                            | `src/lib/planAssembler.ts`, `src/lib/impact.ts`, `src/config/constants.ts`         |
+| **Bilingual Localization**       | Strongly typed English (`en`) and Hindi (`hi`) dictionaries enforce compile-time parity across all UI components and safety labels.                                                                                                   | `src/i18n/types.ts`, `src/i18n/en.ts`, `src/i18n/hi.ts`                            |
 
 ---
 
@@ -28,83 +24,78 @@ Built with Next.js 15 (App Router), TypeScript (strict mode), Tailwind CSS, Open
 
 ```mermaid
 flowchart TD
-    User([User Browser / Mobile]) -->|1. Submit Household Profile & City| ClientUI[Next.js App Router Client]
-    ClientUI -->|2. POST /api/plan| APIRoute[API Route: app/api/plan/route.ts]
-    
-    subgraph Server & Edge Protection
-        APIRoute -->|3. Check Client IP| RateLimiter[Sliding Window Rate Limiter: 20 req/15 min]
-        APIRoute -->|4. Validate & Sanitize Input| ZodValidator[Zod Schema & XSS Sanitizer]
-        APIRoute -->|5. Check 30-min Cache| ServerCache[In-Memory TTL Cache]
+    User([User Browser]) -->|1. Submit Profile & City| Hook[useCleanAirPlan Hook + AbortController]
+    Hook -->|2. POST /api/plan| APIRoute[API Route: src/app/api/plan/route.ts]
+
+    subgraph Server Protection & Telemetry
+        APIRoute -->|3. Rate Limit| RateLimiter[Bounded Sliding Window Rate Limiter]
+        APIRoute -->|4. Validate & Sanitize| ZodValidator[validatePlanRequest + XSS/Injection Scrubber]
+        APIRoute -->|5. Bounded 30-min Cache| ServerCache[LRU MemoryCache]
         ServerCache -.->|Cache Miss| OpenMeteo[Open-Meteo Geocoding & Air Quality APIs]
     end
 
-    subgraph Decision Engine
-        APIRoute -->|6. Real Telemetry + Profile| GeminiCheck{Google Gemini Key Available?}
-        GeminiCheck -->|Yes| GeminiAI[Gemini 2.0 Flash]
-        GeminiAI -->|Strict JSON Schema| ZodVerify{Validates with Zod?}
-        ZodVerify -->|Yes| FinalPlan[Structured SmogShield Plan]
-        ZodVerify -->|Retry Fails| ErrorUI[500 Error Alert in UI]
-        GeminiCheck -->|No Key / API Error| ErrorUI
+    subgraph AI & Deterministic Assembly
+        APIRoute -->|6. Verified Telemetry + Profile| GeminiAI[Google Gemini via @google/genai]
+        GeminiAI -->|Canonical responseSchema + 1-shot retry| PlanAssembler[Deterministic Plan Assembler]
+        PlanAssembler -->|Verified Tiers, Masks & Impact| Response[Discriminated PlanResponse]
+        GeminiAI -.->|Missing Key / Timeout / Error| TypedErrors[Typed AppError -> Safe HTTP 4xx/5xx]
     end
 
-    FinalPlan -->|7. JSON Response| ClientUI
-    ClientUI --> AQIHeader[AQI Header & Emergency Notice]
-    ClientUI --> Routines[Low-Emission Routines]
-    ClientUI --> Hacks[Indoor Air Quality Hacks]
-    ClientUI --> Alts[Sustainable Alternatives]
-    ClientUI --> Family[Family Mode with Safety Indicator]
-    ClientUI --> Community[Community & Daily Clean Air Challenge]
+    Response -->|7. Runtime Zod Validation| Hook
+    TypedErrors -->|Error Alert Banner + Retry| Hook
 ```
 
 ### Folder Structure
 
-```
+```text
 cleanair-companion/
+├── .github/workflows/
+│   └── ci.yml                       # Automated typecheck, lint, format, coverage, and build CI
 ├── src/
 │   ├── app/
-│   │   ├── api/
-│   │   │   └── plan/
-│   │   │       └── route.ts         # Server-side API endpoint with rate-limiting & Zod validation
-│   │   ├── globals.css              # Accessible focus rings, reduced-motion, color themes
-│   │   ├── layout.tsx               # Root layout with 'Skip to content' accessible link
+│   │   ├── api/plan/route.ts        # Server-side API route with typed errors & structured logging
+│   │   ├── globals.css              # Claymorphism tokens, focus rings & reduced-motion support
+│   │   ├── layout.tsx               # Root layout with SSR-safe theme initialization & skip link
 │   │   └── page.tsx                 # Main application dashboard
 │   ├── components/
-│   │   ├── AQIHeader.tsx            # AQI dial, text label, icon, pollutant breakdown & emergency alert
-│   │   ├── CommunitySection.tsx     # Neighborhood collective action & interactive Challenge
-│   │   ├── DisclaimerFooter.tsx     # Medical disclaimer, privacy commitment & scientific sources
-│   │   ├── FamilyMode.tsx           # Member-specific guidance & 'Safe to go outside?' indicator
+│   │   ├── community/               # NeighborhoodTipsCard & ChallengeChecklistCard
+│   │   ├── profile/                 # CitySelector subcomponent
+│   │   ├── ui/                      # Reusable ErrorAlert, LoadingSpinner, SectionHeader, SelectableCard, StatusBadge
+│   │   ├── AQIHeader.tsx            # AQI dial, pollutant concentrations, stale telemetry & emergency alerts
+│   │   ├── CommunitySection.tsx     # Community tips & daily-resetting challenge checklist
+│   │   ├── DisclaimerFooter.tsx     # Medical disclaimer, privacy & methodology notes
+│   │   ├── FamilyMode.tsx           # Household vulnerability triage cards
 │   │   ├── Navbar.tsx               # Bilingual toggle (EN/HI), theme switcher & Web Speech Read Aloud
-│   │   ├── PlanSection.tsx          # Card lists for Routines, Hacks, and Alternatives with Impact
-│   │   └── ProfileForm.tsx          # Accessible profile setup form with popular city chips
+│   │   ├── PlanResults.tsx          # Composed plan results view
+│   │   ├── PlanSection.tsx          # Recommendation grid with Direct Impact callouts
+│   │   └── ProfileForm.tsx          # Accessible household profile setup form
+│   ├── config/
+│   │   └── constants.ts             # Centralized domain, threshold, API, cache, and impact constants
+│   ├── hooks/
+│   │   ├── useCleanAirPlan.ts       # Async plan fetching with AbortController & stale-request guard
+│   │   └── useDailyChallenge.ts     # Schema-validated localStorage persistence with daily reset
+│   ├── i18n/
+│   │   ├── en.ts / hi.ts / index.ts # Strongly typed English & Hindi translation dictionaries
+│   │   └── types.ts                 # Shared Translations interface
 │   ├── lib/
-│   │   ├── ai.ts                    # Server-side Google Gemini client with structured schema & 1-shot retry
-│   │   ├── aqi.ts                   # Open-Meteo geocoding & air quality client with timeout & caching
-│   │   ├── aqiCategory.ts           # Standard AQI thresholds, WCAG metadata & outdoor safety matrix
-│   │   ├── cache.ts                 # In-memory TTL server cache (30-minute expiration)
-│   │   ├── impact.ts                # Scientific impact calculations with documented formulas
-│   │   ├── rateLimit.ts             # In-memory sliding window IP rate limiter
-│   │   └── validation.ts            # Zod validation & anti-prompt-injection sanitizers
+│   │   ├── ai.ts                    # Google Gemini client with error classification & targeted retry
+│   │   ├── aqi.ts                   # Open-Meteo geocoding & telemetry client (no fabricated defaults)
+│   │   ├── aqiCategory.ts           # US EPA-aligned AQI tiers, outdoor safety, mask & emergency rules
+│   │   ├── cache.ts                 # Bounded LRU TTL MemoryCache
+│   │   ├── errors.ts                # Typed AppError hierarchy & safe HTTP response mapper
+│   │   ├── geminiSchema.ts          # Canonical Zod-to-Gemini Schema converter
+│   │   ├── http.ts                  # Consolidated timeout-protected fetch + Zod validation helper
+│   │   ├── impact.ts                # Deterministic scientific impact calculators
+│   │   ├── logger.ts                # Structured JSON logger with secret key redaction
+│   │   ├── planAssembler.ts         # Deterministic telemetry/safety/impact merger
+│   │   ├── rateLimit.ts             # Bounded sliding window IP rate limiter with inactive-client eviction
+│   │   └── validation.ts            # Input sanitization & Zod request validation
 │   ├── prompts/
-│   │   ├── systemPrompt.ts          # Gemini system instructions with strict operational rules
-│   │   └── userPrompt.ts            # Structured user prompt embedding verified real telemetry
+│   │   ├── systemPrompt.ts          # Gemini instructions focused on personalization & safety rules
+│   │   └── userPrompt.ts            # Structured telemetry & profile payload builder
 │   └── types/
-│       └── index.ts                 # Shared TypeScript types and Zod schemas
-└── tests/
-    ├── api/
-    │   └── plan.test.ts             # API route unit tests (mocked Open-Meteo & AI)
-    ├── components/
-    │   ├── HomePage.test.tsx        # Client integration tests (loading, error, success)
-    │   ├── PlanRendering.test.tsx   # Component rendering tests for all sections
-    │   └── ProfileForm.test.tsx     # Form interaction, validation & chip tests
-    ├── lib/
-    │   ├── aqiAndAi.test.ts         # Telemetry fetching & Gemini AI tests
-    │   ├── aqiCategory.test.ts      # AQI boundary & outdoor safety matrix tests
-    │   ├── cacheAndRateLimit.test.ts# Cache TTL & sliding window rate limiter tests
-    │   ├── impact.test.ts           # Scientific impact formula tests
-    │   └── validation.test.ts       # Zod validation, sanitization & prompt injection tests
-    ├── prompts/
-    │   └── prompts.test.ts          # System & user prompt builder tests
-    └── setup.ts                     # Test environment setup (matchMedia, SpeechSynthesis)
+│       └── index.ts                 # Canonical Zod schemas, TypeScript types & discriminated unions
+└── tests/                           # Vitest + React Testing Library test suite (13 files, 88 tests)
 ```
 
 ---
@@ -112,145 +103,78 @@ cleanair-companion/
 ## ⚡ Quick Start & Setup
 
 ### Prerequisites
-- Node.js >= 20.0.0
-- npm >= 10.0.0
 
-### 1. Clone & Install
+- Node.js >= 20.0.0
+- npm >= 10.0.0 (or pnpm)
+
+### 1. Install Dependencies
+
 ```bash
-git clone https://github.com/your-username/cleanair-companion.git
-cd cleanair-companion
 npm install
 ```
 
 ### 2. Configure Environment Variables
-Copy the example file:
+
 ```bash
 cp .env.example .env.local
 ```
 
 Edit `.env.local`:
+
 ```env
 # Required for Google Gemini GenAI plan generation
 GEMINI_API_KEY=your_gemini_api_key_here
+
+# Optional overrides
 GEMINI_MODEL=gemini-2.0-flash
+GEMINI_TIMEOUT_MS=60000
+RATE_LIMIT_MAX_REQUESTS=20
+RATE_LIMIT_WINDOW_MS=900000
 ```
 
-### 3. Run Development Server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 4. Build for Production
-```bash
-npm run build
-npm start
-```
-
----
-
-## 🧪 Testing & Coverage
-
-The test suite contains **67 unit and component tests** across **10 test files**.
+### 3. Run Development Server & Quality Gates
 
 ```bash
-# Run all tests once
-npm test
-
-# Run tests in watch mode
-npm run test:watch
-
-# Run tests with code coverage report
-npm run test:coverage
+npm run dev          # Start Next.js dev server at http://localhost:3000
+npm run typecheck    # Strict TypeScript check (tsc --noEmit)
+npm run lint         # ESLint + TypeScript ESLint + JSX A11y + SonarJS
+npm run format:check # Prettier formatting check
+npm run test:coverage# Vitest unit & component suite with V8 coverage
+npm run build        # Production Next.js build
 ```
 
-### Coverage Highlights
-- `aqiCategory.ts`: **100%**
-- `rateLimit.ts`: **100%**
-- `impact.ts`: **98.61%**
-- `validation.ts`: **98.24%**
-- `systemPrompt.ts` & `userPrompt.ts`: **100%**
+---
+
+## 🧪 Verified Test & Coverage Results
+
+- **Test Suite**: **13 test files, 88 tests passing** (`vitest run --coverage`)
+- **Overall Coverage** across `src/lib`, `src/prompts`, `src/hooks`, `src/i18n`, `src/config`, `src/app/api`, and `src/components`:
+  - **92.07% Statements / Lines**, **77.46% Branches**, **89.52% Functions**
 
 ---
 
-## 🔒 Security Architecture
+## 📊 Scientific Assumptions, Units & References
 
-1. **Zero Key Exposure**: The Google Gemini API is **called strictly from the server-side Next.js route** (`src/app/api/plan/route.ts`). No API credentials or private tokens are sent to or stored on the client.
-2. **Strict Zod Input Sanitization**: All incoming payload fields are checked against `HouseholdProfileSchema`. Numeric lengths, string lengths (city capped at 100 characters), and strict enum whitelists are enforced.
-3. **Prompt Injection Protection**:
-   - User inputs are scrubbed of HTML tags, control delimiters, and instruction override phrases (`ignore all previous instructions`, `<|...|>`, `[INST]`).
-   - Profile data is passed to the AI inside a strictly formatted JSON data payload, never interpolated into the system prompt.
-4. **Sliding Window IP Rate Limiting**: The `/api/plan` route enforces a limit of 20 requests per 15-minute window per IP. Exceeding requests receive `HTTP 429 Too Many Requests` with a `Retry-After` header.
-5. **Privacy by Design**:
-   - Zero personal tracking or accounts.
-   - Only city-level location is queried.
-   - User profile choices and prompt history are never logged to disk or external analytics.
-   - Challenge checklist progress is stored exclusively in client-side `localStorage`.
-6. **Hardened Security Headers**: Configured in `next.config.ts`:
-   - `Content-Security-Policy`
-   - `X-Frame-Options: DENY`
-   - `X-Content-Type-Options: nosniff`
-   - `Referrer-Policy: strict-origin-when-cross-origin`
-   - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
-   - Powered-by headers disabled (`poweredByHeader: false`).
-7. **Safe Error Handling**: Internal server errors and raw stack traces are suppressed; clients receive sanitised, human-readable JSON error messages.
+- **AQI Classification (`src/config/constants.ts`, `src/lib/aqiCategory.ts`)**:
+  - Uses Open-Meteo `us_aqi` mapped to US EPA AQI breakpoints (40 CFR Part 58 Appendix G): `0–50` Good, `51–100` Moderate, `101–150` Poor (Sensitive Groups), `151–200` Very Poor (Unhealthy), and `201+` Severe (combining EPA Very Unhealthy `201–300` and Hazardous `301+` into one emergency tier for acute intervention).
+  - Open-Meteo reports `pm2_5`, `pm10`, `nitrogen_dioxide`, `ozone`, `sulphur_dioxide`, and `carbon_monoxide` concentrations in **`µg/m³`**. Missing secondary measurements are explicitly surfaced as `N/A` rather than defaulted.
+- **Impact Estimates (`src/lib/impact.ts`)**:
+  - **Commute Shift**: Based on IPCC passenger car (~170 g CO₂/km) vs. electric rail/metro (~45 g CO₂/passenger-km) over an illustrative 20 km round-trip (~2.5 kg CO₂/day).
+  - **N95 / FFP2 Mask**: NIOSH / EN149 specifies >= 95% laboratory filtration at 0.3 µm; estimates use an illustrative 85% effective real-world exposure reduction factor accounting for typical facial fit.
+  - **Indoor Interventions**: Illustrative reductions (~50% dust resuspension via wet mopping, ~65% cooking aerosol reduction via exterior-vented range hood, ~80–85% indoor PM2.5 reduction via HEPA filtration) are intended as approximate educational guidance, not site-specific clinical measurements.
 
 ---
 
-## ♿ Accessibility (WCAG 2.1 AA Compliant)
+## ⚠️ Known Limitations
 
-- **Semantic HTML Structure**: Clear landmark hierarchy (`header`, `main id="main-content"`, `section`, `article`, `footer`, semantic headings `h1` through `h4`, and fieldsets with legends).
-- **Non-Color Dependent Indicators**: Every AQI tier and outdoor safety rating couples color with a prominent **text label** and a distinct **lucide-react icon** (`Smile`, `AlertCircle`, `ShieldAlert`, `AlertTriangle`, `Skull`, `CheckCircle`, `XCircle`).
-- **Screen Reader Announcements**: Dedicated `aria-live="polite"` region notifies screen reader users of loading progress, success, and error alerts.
-- **Skip Link**: Top-level keyboard accessible *"Skip to main content"* link (`#main-content`).
-- **Full Keyboard Navigation**: Visible, high-contrast focus rings (`outline: 2px solid`) on all interactive buttons, inputs, and chips.
-- **High Contrast**: Meets and exceeds WCAG AA 4.5:1 text-to-background contrast across both Light (creamy warm neutrals) and Dark (warm charcoal/stone) modes.
-- **Large Touch Targets**: All interactive elements maintain a minimum 44px × 44px bounding box (`.touch-target`).
-- **Motion Accessibility**: Honors the user's `prefers-reduced-motion` operating system preference by disabling non-essential transitions.
-- **Web Speech Read Aloud**: Built-in speech synthesis button enables users to listen to their clean air brief and primary actions in English or Hindi.
-- **Bilingual Interface**: Native support for **English** and **Hindi (हिन्दी)** with instant locale switching.
-
----
-
-## 📊 Scientific Impact Formulas & Assumptions
-
-All impact numbers in `src/lib/impact.ts` are derived from documented peer-reviewed research and environmental agency standards:
-
-1. **Mass Transit Shift**:
-   - *Assumptions*: Typical urban daily commute of 20 km round-trip. Gasoline passenger car emissions = 170 g CO₂/km; electric bus/metro = 45 g CO₂/passenger-km.
-   - *Formula*: `(170 - 45) g * 20 km / 1000 = 2.5 kg CO₂ saved per day`. Eliminates ~0.6 g of direct tailpipe PM2.5.
-2. **Certified N95 Respirator**:
-   - *Assumptions*: NIOSH / EN149 filtration efficiency is $\ge 95\%$ for $\ge 0.3\,\mu\text{m}$ particles; typical real-world facial seal achieves ~85% exposure reduction.
-   - *Formula*: $\text{Inhaled PM2.5} = \text{Ambient PM2.5} \times (1 - 0.85)$.
-3. **Wet Mopping vs. Dry Sweeping**:
-   - *Assumptions*: Traditional dry sweeping resuspends 40–60% of settled fine and coarse dust into the human breathing zone. Wet mopping with a damp microfiber cloth reduces resuspension by ~50%.
-4. **Kitchen Range Hood Exhaust & Pot Lids**:
-   - *Assumptions*: Indoor cooking with hot oils can spike PM2.5 above $300\,\mu\text{g/m}^3$. Using secured lids with active exterior range-hood exhaust reduces fine aerosol dispersion by ~65%.
-5. **Induction vs. Biomass / Open Gas**:
-   - *Assumptions*: Biomass/kerosene combustion releases high levels of carbon monoxide, black carbon, and PM2.5. Tabletop induction delivers 85–90% thermal efficiency and cuts indoor combustion gases by 90–95%, avoiding ~2.4 kg daily CO₂ equivalent.
-
----
-
-## 🎨 Design System
-
-- **Philosophy**: Tactile **Claymorphism** with soft, sculpted dual-layer shadows and inner highlights across both Light (`#e9eff8` / `#f6f8fd`) and Dark (`#141722` / `#1e2335`) modes, paired with emerald accents.
-- **Geometry**: Generously rounded clay surfaces (`rounded-3xl`, `.clay-card`, `.clay-well`, `.clay-btn`) that provide clear depth and tactile feedback.
-- **Typography & Voice**: Approachable, clear language at an 8th-grade reading level.
-
----
-
-## 📋 Evaluation Criteria Verification
-
-| Evaluation Area | Status | Evidence in Codebase |
-| :--- | :---: | :--- |
-| **1. Code Quality** | ✅ PASS | Strict TypeScript (`noImplicitAny`, strict mode), one responsibility per file, functions under 40 lines, zero magic numbers (`AQI_THRESHOLDS`, `IMPACT_CONSTANTS`), full JSDoc comments. |
-| **2. Security** | ✅ PASS | API key kept strictly server-side, `.env*` ignored in `.gitignore`, `.env.example` provided, Zod payload validation, XSS and prompt injection escaping, sliding-window IP rate limiting, safe security headers in `next.config.ts`, raw error details suppressed. |
-| **3. Efficiency** | ✅ PASS | 30-minute in-memory cache for Open-Meteo geocoding & air quality, compact prompts with max token caps (2,500), timeout-wrapped external calls (AbortController), Next.js 15 bundle size only 132 kB first load JS. |
-| **4. Testing** | ✅ PASS | 67 unit and component tests passing via Vitest and React Testing Library across 10 test files; comprehensive coverage of boundaries, impacts, Zod validation, AI error handling, API routes, and component states. |
-| **5. Accessibility** | ✅ PASS | WCAG 2.1 AA compliant: semantic landmarks, non-color dependent icons + badges, `aria-live` region, skip link, 44px touch targets, 4.5:1 contrast, `prefers-reduced-motion` support, Web Speech Read Aloud, English & Hindi bilingual UI. |
-| **6. Problem Statement Alignment** | ✅ PASS | Exact terms utilized throughout UI & docs: *"low-emission daily routines"*, *"indoor air quality hacks"*, *"sustainable alternatives"*, *"direct impact"*, *"Family Mode"*, and *"Community Challenge"*. |
+1. **In-Memory Server State**: Both `MemoryCache` (Open-Meteo responses) and `RateLimiter` (per-IP request counts) live in process memory. In multi-instance or serverless deployments, cache hits and rate limits are per-instance and reset on cold starts.
+2. **External API Dependency**: Plan generation requires an active `GEMINI_API_KEY` and reachable Open-Meteo / Gemini APIs. Errors (missing key, invalid city, network failure, or `504 DEADLINE_EXCEEDED`) are explicitly displayed in the UI rather than masked by synthetic fallback plans.
+3. **Telemetry Coverage & Staleness**: Open-Meteo combines regional atmospheric models and monitoring stations; some pollutants may be `null` depending on region, and timestamps older than 6 hours trigger a stale-data notice.
+4. **Client-Side Challenge Persistence**: Daily Clean Air Challenge completions are stored in browser `localStorage` and reset automatically by local calendar date (`YYYY-MM-DD`). Clearing browser storage clears challenge history.
+5. **Client IP Detection**: `x-forwarded-for` / `x-real-ip` headers rely on trusted reverse-proxy configuration in production.
 
 ---
 
 ## 📜 License
-MIT License. Open source and free for communities and families everywhere.
+
+MIT License.

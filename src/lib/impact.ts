@@ -1,39 +1,16 @@
-import { CommuteType, FuelType } from "@/types";
+import { IMPACT_CONSTANTS } from "@/config/constants";
+import type { CommuteType, FuelType } from "@/types";
 
-/**
- * Baseline scientific constants used in impact calculations.
- * Sources & Assumptions:
- * - IPCC Urban Transport Emissions Factor: Passenger car ~170 g CO2/km, Metro ~45 g CO2/p-km.
- * - Average urban daily round-trip commute distance: 20 km (10 km one-way).
- * - NIOSH / EN149 filtration efficacy: Certified N95 mask blocks >= 95% of 0.3um particulates; 
- *   effective real-world reduction with standard fit is ~85%.
- * - WHO Air Quality Guidelines & EPA indoor air research: HEPA purification reduces room PM2.5 by ~75-85%.
- * - Indoor Combustion Research: Induction cooking avoids 100% of indoor combustion NO2 and unburned methane.
- */
-export const IMPACT_CONSTANTS = {
-  DAILY_COMMUTE_KM: 20,
-  CAR_CO2_PER_KM_GRAMS: 170,
-  CAR_PM25_PER_KM_GRAMS: 0.03,
-  METRO_CO2_PER_KM_GRAMS: 45,
-  TWO_WHEELER_CO2_PER_KM_GRAMS: 70,
-  N95_FIT_REDUCTION_PCT: 85,
-  HEPA_ROOM_REDUCTION_PCT: 80,
-  WET_MOP_RESUSPENSION_REDUCTION_PCT: 50,
-  RANGE_HOOD_REDUCTION_PCT: 65,
-  WEATHER_SEAL_INFILTRATION_REDUCTION_PCT: 40,
-  INDUCTION_VS_BIOMASS_CO2_SAVINGS_KG: 2.4,
-} as const;
+export { IMPACT_CONSTANTS };
 
 /**
  * Calculates estimated emissions avoided by shifting from a private commute to mass transit.
- * 
- * @param commute - The household's primary commute mode.
- * @returns Human-readable, honest impact string.
  */
 export function calculateCommuteImpact(commute: CommuteType): string {
   if (commute === "car") {
     const co2AvoidedKg = (
-      ((IMPACT_CONSTANTS.CAR_CO2_PER_KM_GRAMS - IMPACT_CONSTANTS.METRO_CO2_PER_KM_GRAMS) *
+      ((IMPACT_CONSTANTS.CAR_CO2_PER_KM_GRAMS -
+        IMPACT_CONSTANTS.METRO_CO2_PER_KM_GRAMS) *
         IMPACT_CONSTANTS.DAILY_COMMUTE_KM) /
       1000
     ).toFixed(1);
@@ -45,7 +22,8 @@ export function calculateCommuteImpact(commute: CommuteType): string {
 
   if (commute === "two_wheeler") {
     const co2AvoidedKg = (
-      ((IMPACT_CONSTANTS.TWO_WHEELER_CO2_PER_KM_GRAMS - IMPACT_CONSTANTS.METRO_CO2_PER_KM_GRAMS) *
+      ((IMPACT_CONSTANTS.TWO_WHEELER_CO2_PER_KM_GRAMS -
+        IMPACT_CONSTANTS.METRO_CO2_PER_KM_GRAMS) *
         IMPACT_CONSTANTS.DAILY_COMMUTE_KM) /
       1000
     ).toFixed(1);
@@ -60,12 +38,12 @@ export function calculateCommuteImpact(commute: CommuteType): string {
 }
 
 /**
- * Calculates estimated exposure reduction from using personal respiratory protection (N95).
- * 
- * @param ambientPM25 - Current outdoor PM2.5 concentration in ug/m3.
- * @returns Honest exposure reduction statement.
+ * Calculates estimated exposure reduction from using certified N95/FFP2 protection.
  */
-export function calculateMaskImpact(ambientPM25: number): string {
+export function calculateMaskImpact(ambientPM25: number | null): string {
+  if (ambientPM25 === null) {
+    return `Approximately ${IMPACT_CONSTANTS.N95_FIT_REDUCTION_PCT}% reduction in inhaled fine particulate matter with a snug N95/FFP2 seal`;
+  }
   const safePM25 = Math.max(0, ambientPM25);
   const estimatedInhaled = Math.round(
     safePM25 * (1 - IMPACT_CONSTANTS.N95_FIT_REDUCTION_PCT / 100)
@@ -77,9 +55,6 @@ export function calculateMaskImpact(ambientPM25: number): string {
 
 /**
  * Calculates estimated indoor air improvement from air filtration or weather-stripping.
- * 
- * @param action - Type of indoor clean air intervention.
- * @returns Human-readable impact statement.
  */
 export function calculateIndoorAirImpact(
   action: "hepa_purifier" | "wet_mop" | "range_hood" | "weather_seal"
@@ -93,16 +68,11 @@ export function calculateIndoorAirImpact(
       return `Approximately ${IMPACT_CONSTANTS.RANGE_HOOD_REDUCTION_PCT}% reduction in fine cooking aerosols and volatile organics when venting to the outside`;
     case "weather_seal":
       return `Estimated ${IMPACT_CONSTANTS.WEATHER_SEAL_INFILTRATION_REDUCTION_PCT}% reduction in outdoor smog infiltration across leaky door gaps and window joints`;
-    default:
-      return "Noticeable reduction in indoor airborne particulate exposure";
   }
 }
 
 /**
  * Calculates estimated emission reductions and indoor safety gains from cleaner domestic fuel.
- * 
- * @param currentFuel - Current household cooking or heating fuel.
- * @returns Documented impact description.
  */
 export function calculateFuelImpact(currentFuel: FuelType): string {
   if (currentFuel === "biomass_wood" || currentFuel === "coal_kerosene") {

@@ -32,10 +32,11 @@ Object.defineProperty(window, "speechSynthesis", {
 });
 
 // Mock SpeechSynthesisUtterance
-(global as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = class {
-  text: string;
-  lang: string = "en";
-  constructor(text: string) {
-    this.text = text;
-  }
-};
+(global as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
+  class {
+    text: string;
+    lang: string = "en";
+    constructor(text: string) {
+      this.text = text;
+    }
+  };

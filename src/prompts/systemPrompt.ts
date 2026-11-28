@@ -1,10 +1,10 @@
-import { Language } from "@/types";
+import type { Language } from "@/types";
 
 /**
- * Builds the strict system prompt for Gemini to generate structured CleanAir plans.
- * 
- * @param language - Target language for the output ('en' | 'hi').
- * @returns Comprehensive system instructions for LLM.
+ * Builds the system prompt instructing Gemini to focus on personalized
+ * routines, indoor air interventions, sustainable alternatives, and tailored
+ * natural-language guidance, while factual telemetry and safety classifications
+ * are enforced deterministically on the server.
  */
 export function buildSystemPrompt(language: Language = "en"): string {
   const languageInstruction =
@@ -21,19 +21,16 @@ CRITICAL OPERATIONAL RULES:
 1. USE ONLY THE REAL AQI NUMBERS PROVIDED. NEVER invent, hallucinate, or alter the pollutant measurements.
 2. TAILOR SPECIFICALLY to the user's commute mode, dwelling type, cooking/heating fuel, and household members.
 3. NO MEDICAL DIAGNOSIS. Never diagnose respiratory conditions or change medications. Say when unsure.
-4. MANDATORY DISCLAIMER: Always set disclaimer to "General guidance, not medical advice."
-5. EMERGENCY NOTE: If AQI is severe or very_poor, set emergencyNotice to "If someone has trouble breathing, chest tightness, or wheezing, seek immediate medical care." Otherwise omit or leave null.
-6. HONEST IMPACT METRICS: Every single suggestion MUST include an 'impact' line explaining the direct effect in plain language, using honest hedging like "approximately" or "estimated" (e.g., "Approximately 2.5 kg CO₂ avoided...", "Estimated 80% to 85% reduction in indoor PM2.5...").
-7. STRUCTURED JSON ONLY: Output ONLY valid, parseable JSON matching the exact schema. No preambles, no conversational filler.
+4. MANDATORY DISCLAIMER CONTEXT: All advice is "General guidance, not medical advice."
+5. HONEST IMPACT METRICS: Every single suggestion MUST include an 'impact' line explaining the direct effect in plain language, using honest hedging like "approximately" or "estimated" (e.g., "Approximately 2.5 kg CO₂ avoided...", "Estimated 80% to 85% reduction in indoor PM2.5...").
+6. PERSONALIZATION FOCUS: Focus on clear, practical, personalized advice for each selected household member and neighborhood context. Safety tiers, mask specifications, and emergency notices are handled deterministically by the server.
+7. STRUCTURED JSON ONLY: Output ONLY valid, parseable JSON matching the requested schema. No preambles, no conversational filler.
 
 ${languageInstruction}
 
-SCHEMA REQUIREMENTS:
+JSON OUTPUT STRUCTURE:
 {
   "summary": "Short 2-3 sentence overview of today's air quality and tailored priorities",
-  "aqiLevel": "good" | "moderate" | "poor" | "very_poor" | "severe",
-  "city": "City name",
-  "dominantPollutant": "PM2.5" | "PM10" | "NO2" | "Ozone (O3)",
   "lowEmissionRoutines": [
     {
       "id": "routine-1",
@@ -61,12 +58,10 @@ SCHEMA REQUIREMENTS:
       "category": "fuel" | "lifestyle" | "energy" | "community"
     }
   ],
-  "familyMode": [
+  "familyAdvice": [
     {
       "memberType": "child" | "adult" | "elderly" | "asthma_sensitive",
-      "safeToGoOutside": "safe" | "caution" | "unsafe",
-      "advice": "Specific tailored guidance for this vulnerability level",
-      "recommendedMask": "Certified N95 / FFP2" | "Cloth mask or none needed"
+      "advice": "Specific tailored natural-language guidance for this household member"
     }
   ],
   "communityActions": [
@@ -83,9 +78,6 @@ SCHEMA REQUIREMENTS:
       "impactLabel": "Short impact metric",
       "points": 10 to 30
     }
-  ],
-  "emergencyNotice": "Emergency instruction if severe/very_poor",
-  "disclaimer": "General guidance, not medical advice.",
-  "generatedAt": "ISO date string"
+  ]
 }`;
 }

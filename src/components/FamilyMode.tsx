@@ -1,111 +1,106 @@
 "use client";
 
 import React from "react";
-import { FamilyMemberAdvice, Language, MemberType, OutdoorSafety } from "@/types";
 import {
-  Users,
-  CheckCircle,
   AlertTriangle,
-  XCircle,
   Baby,
-  User,
+  CheckCircle,
   HeartPulse,
   ShieldCheck,
+  User,
+  Users,
+  XCircle,
 } from "lucide-react";
+import { getTranslations } from "@/i18n";
+import type { FamilyMemberAdvice, Language, MemberType, OutdoorSafety } from "@/types";
+import { SectionHeader } from "./ui/SectionHeader";
+import { StatusBadge } from "./ui/StatusBadge";
 
 interface FamilyModeProps {
   familyAdvice: FamilyMemberAdvice[];
   language: Language;
 }
 
+const MEMBER_ICONS: Record<MemberType, React.ReactNode> = {
+  child: (
+    <Baby
+      className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+      aria-hidden="true"
+    />
+  ),
+  adult: (
+    <User
+      className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+      aria-hidden="true"
+    />
+  ),
+  elderly: (
+    <User
+      className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+      aria-hidden="true"
+    />
+  ),
+  asthma_sensitive: (
+    <HeartPulse
+      className="w-4 h-4 text-rose-500 dark:text-rose-400"
+      aria-hidden="true"
+    />
+  ),
+};
+
+const SAFETY_STYLES: Record<
+  OutdoorSafety,
+  { colorClasses: string; icon: React.ReactNode }
+> = {
+  safe: {
+    colorClasses:
+      "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700",
+    icon: (
+      <CheckCircle
+        className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+        aria-hidden="true"
+      />
+    ),
+  },
+  caution: {
+    colorClasses:
+      "bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-700",
+    icon: (
+      <AlertTriangle
+        className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"
+        aria-hidden="true"
+      />
+    ),
+  },
+  unsafe: {
+    colorClasses:
+      "bg-red-100 text-red-950 border-red-300 dark:bg-red-950/80 dark:text-red-200 dark:border-red-700",
+    icon: (
+      <XCircle
+        className="w-3.5 h-3.5 text-red-600 dark:text-red-400"
+        aria-hidden="true"
+      />
+    ),
+  },
+};
+
 export function FamilyMode({ familyAdvice, language }: FamilyModeProps) {
-  const isHindi = language === "hi";
-
-  const memberLabels: Record<
-    MemberType,
-    { labelEn: string; labelHi: string; icon: React.ReactNode }
-  > = {
-    child: {
-      labelEn: "Children & Youth",
-      labelHi: "बच्चे और किशोर",
-      icon: <Baby className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-    },
-    adult: {
-      labelEn: "Healthy Adults",
-      labelHi: "स्वस्थ वयस्क",
-      icon: <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-    },
-    elderly: {
-      labelEn: "Elderly Family Members (60+)",
-      labelHi: "बुजुर्ग सदस्य (60+ वर्ष)",
-      icon: <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
-    },
-    asthma_sensitive: {
-      labelEn: "Persons with Asthma / Breathing Sensitivity",
-      labelHi: "अस्थमा या श्वसन संवेदनशीलता वाले व्यक्ति",
-      icon: <HeartPulse className="w-4 h-4 text-rose-500 dark:text-rose-400" />,
-    },
-  };
-
-  const safetyMeta: Record<
-    OutdoorSafety,
-    {
-      badgeBg: string;
-      labelEn: string;
-      labelHi: string;
-      icon: React.ReactNode;
-    }
-  > = {
-    safe: {
-      badgeBg: "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700",
-      labelEn: "Safe for Outdoors",
-      labelHi: "बाहर जाना सुरक्षित",
-      icon: <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />,
-    },
-    caution: {
-      badgeBg: "bg-amber-100 text-amber-950 border-amber-300 dark:bg-amber-950/80 dark:text-amber-200 dark:border-amber-700",
-      labelEn: "Caution: Limit Exertion",
-      labelHi: "सावधानी: सीमित समय",
-      icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />,
-    },
-    unsafe: {
-      badgeBg: "bg-red-100 text-red-950 border-red-300 dark:bg-red-950/80 dark:text-red-200 dark:border-red-700",
-      labelEn: "Unsafe: Remain Indoors",
-      labelHi: "असुरक्षित: घर के अंदर रहें",
-      icon: <XCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" aria-hidden="true" />,
-    },
-  };
+  const t = getTranslations(language).family;
 
   return (
     <section
-      aria-label={isHindi ? "फैमिली मोड: सदस्यवार सलाह" : "Family Mode: Member Guidance"}
+      aria-label={t.ariaLabel}
       className="clay-card p-6 sm:p-8 mb-8 transition-colors duration-200"
     >
-      {/* Section Header */}
-      <div className="flex items-start justify-between gap-4 pb-4 mb-6 border-b border-slate-200/70 dark:border-slate-700/60">
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-2xl clay-well flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
-            <Users className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              {isHindi ? "फैमिली मोड (Family Mode)" : "Family Mode"}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-              {isHindi
-                ? "परिवार के प्रत्येक सदस्य के लिए विशेष सुरक्षा स्तर और 'बाहर जाना सुरक्षित है?' संकेतक।"
-                : "Specific safety advice and 'Safe to go outside?' indicator tailored to each household vulnerability profile."}
-            </p>
-          </div>
-        </div>
-      </div>
+      <SectionHeader
+        title={t.title}
+        subtitle={t.subtitle}
+        icon={<Users className="w-5 h-5" aria-hidden="true" />}
+      />
 
-      {/* Grid: 2 columns */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {familyAdvice.map((item) => {
-          const meta = memberLabels[item.memberType];
-          const safety = safetyMeta[item.safeToGoOutside];
-
+          const safetyStyle = SAFETY_STYLES[item.safeToGoOutside];
           return (
             <article
               key={item.memberType}
@@ -114,19 +109,19 @@ export function FamilyMode({ familyAdvice, language }: FamilyModeProps) {
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2">
-                    <span className="p-2 rounded-xl clay-well">{meta.icon}</span>
+                    <span className="p-2 rounded-xl clay-well">
+                      {MEMBER_ICONS[item.memberType]}
+                    </span>
                     <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                      {isHindi ? meta.labelHi : meta.labelEn}
+                      {t.memberNames[item.memberType]}
                     </h4>
                   </div>
 
-                  {/* Indicator with Icon + Text */}
-                  <div
-                    className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 ${safety.badgeBg}`}
-                  >
-                    {safety.icon}
-                    <span>{isHindi ? safety.labelHi : safety.labelEn}</span>
-                  </div>
+                  <StatusBadge
+                    icon={safetyStyle.icon}
+                    label={t.safetyLabels[item.safeToGoOutside]}
+                    colorClasses={safetyStyle.colorClasses}
+                  />
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -134,11 +129,13 @@ export function FamilyMode({ familyAdvice, language }: FamilyModeProps) {
                 </p>
               </div>
 
-              {/* Recommended Mask */}
               <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between text-xs">
                 <span className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-semibold">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                  {isHindi ? "मास्क सुरक्षा:" : "Mask Shield:"}
+                  <ShieldCheck
+                    className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  {t.maskShieldLabel}
                 </span>
                 <span className="font-bold text-slate-900 dark:text-slate-100">
                   {item.recommendedMask}
